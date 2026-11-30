@@ -551,3 +551,57 @@ def test_replay_store_keeps_no_event_payloads(env):
     svc.registry.tools[r.name] = r
     r.execute_with_tracking({'stream_id': res['stream_id'], 'cursor': res['cursor']})
     assert 'Chile' not in str(get_replay_store().get_history(r.name))
+
+
+# ── the policy stream obligation ──────────────────────────────────────
+
+def test_stream_obligation_parse_and_merge():
+    from sajha.policy.errors import PolicyError  # noqa: F401
+    from sajha.policy.model import PolicyParseError, StreamObligation
+    a = StreamObligation.parse({'max_lifetime': '1h', 'max_events_per_read': 50, 'modes': ['digest', 'state']}, 'r')
+    b = StreamObligation.parse({'max_events_per_read': 20, 'min_window_seconds': 60, 'modes': ['digest', 'events'],
+                                'max_subscriptions': 2}, 'r')
+    m = a.merge(b).to_dict()
+    assert m == {'max_lifetime': 3600.0, 'max_events_per_read': 20, 'min_window_seconds': 60, 'modes': ['digest'],
+                 'max_subscriptions': 2}
+    for bad in ({'modes': ['raw']}, {'max_events_per_read': 0}, {'nope': 1}, {}):
+        with pytest.raises(PolicyParseError):
+            StreamObligation.parse(bad, 'r')
+
+
+@pytest.fixture
+def policy_engine():
+    import textwrap
+    from sajha.policy.engine import PolicyEngine, set_engine
+    from sajha.policy.loader import PolicySet
+    from sajha.policy.model import parse_text
+
+    def use(doc):
+        ps = PolicySet()
+        ps.set_policies([parse_text(textwrap.dedent(doc), 'p0', 'p0.yaml')])
+        set_engine(PolicyEngine(ps))
+    yield use
+    set_engine(None)
+
+
+def test_policy_stream_obligation_is_enforced(env, policy_engine):
+    svc, tool, store = env
+    policy_engine(f"""
+        rules:
+          - id: streams-small
+            match: {{tools: [{tool.name}]}}
+            stream: {{modes: [digest, events], max_events_per_read: 2, max_subscriptions: 1, max_lifetime: 10m,
+                      min_window_seconds: 30}}
+    """)
+    with pytest.raises(StreamError, match="mode 'state' is not available"):
+        tool.execute({'region': 'r', 'mode': 'state'})
+    res = tool.execute({'region': 'r'})                       # keyed stream: falls back to an allowed mode
+    assert res['mode'] == 'digest'
+    sub = store.get(f'stream:sub:{res["stream_id"]}')
+    assert sub['expires_max'] - sub['created'] <= 600 + 1
+    with pytest.raises(StreamError, match='1 open stream'):
+        tool.execute({'region': 'other'})
+    r = svc.read({'stream_id': res['stream_id'], 'cursor': res['cursor'], 'mode': 'events'})
+    assert len(r['events']) <= 2
+    with pytest.raises(StreamError, match='at least 30 seconds'):
+        svc.read({'stream_id': res['stream_id'], 'cursor': res['cursor'], 'mode': 'digest', 'window_seconds': 5})

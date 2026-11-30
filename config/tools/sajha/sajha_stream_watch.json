@@ -1,7 +1,7 @@
 {
   "name": "sajha_stream_watch",
   "implementation": "sajha.streams.tool.SharedStreamTool",
-  "description": "Arms, lists, reads, pauses, resumes or deletes a watch: a standing condition over a streaming tool's feed that fires when it holds (\"wake me when\"), so you do not have to poll. A fire is recorded, published as a hint on the watch's resource and, when allowed, starts a workflow you own.\nReturns: create: watch_id, state, expires_at, resource. get: state, fires, last_fire, recent_fires. list: watches.\nInputs (* required): action (create (default), list, get, pause, resume, delete); create: tool* (a streaming tool), arguments (its arguments), condition* ({on: event, match: {...}} or {on: digest, field, aggregate, window_seconds, hold_seconds, match: {value: {...}}}), max_fires (default 1), cooldown_seconds (required above one fire), ttl_seconds, workflow ({name, input}), label; other actions: watch_id*.\nExample: {\"tool\": \"hazards_earthquakes_stream\", \"arguments\": {\"min_magnitude\": 5}, \"condition\": {\"on\": \"event\", \"match\": {\"magnitude\": {\"min\": 7}}}}",
+  "description": "Arms, lists, reads, pauses, resumes or deletes a watch: a standing condition over a streaming tool's feed that fires when it holds (\"wake me when\"), so you do not have to poll. Called as an MCP task (tasks extension), the task completes when the watch first fires (or expires) and tasks/cancel deletes it. A fire is recorded, published as a hint on the watch's resource and, when allowed, starts a workflow you own.\nReturns: create: watch_id, state, expires_at, resource. get: state, fires, last_fire, recent_fires. list: watches.\nInputs (* required): action (create (default), list, get, pause, resume, delete); create: tool* (a streaming tool), arguments (its arguments), condition* ({on: event, match: {...}} or {on: digest, field, aggregate, window_seconds, hold_seconds, match: {value: {...}}}), max_fires (default 1), cooldown_seconds (required above one fire), ttl_seconds, workflow ({name, input}), label; other actions: watch_id*.\nExample: {\"tool\": \"hazards_earthquakes_stream\", \"arguments\": {\"min_magnitude\": 5}, \"condition\": {\"on\": \"event\", \"match\": {\"magnitude\": {\"min\": 7}}}}",
   "version": "1.0.0",
   "enabled": true,
   "inputSchema": {
@@ -70,5 +70,8 @@
   },
   "stream": {
     "shared": "watch"
+  },
+  "execution": {
+    "taskSupport": "optional"
   }
 }

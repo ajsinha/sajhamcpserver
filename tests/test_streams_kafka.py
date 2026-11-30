@@ -133,3 +133,51 @@ def test_stream_reads_masks_and_leaves_broker_unchanged(kafka):
     groups = admin.list_consumer_groups().result(timeout=10)
     ours = [g.group_id for g in groups.valid if g.group_id.startswith('sajha-peek-')]
     assert ours == []
+
+
+# ── Schema Registry decoding (a registry at SAJHA_TEST_SCHEMA_REGISTRY, default localhost:58081) ──
+
+REGISTRY = os.environ.get('SAJHA_TEST_SCHEMA_REGISTRY', 'http://localhost:58081')
+
+
+def _registry_up():
+    try:
+        import httpx
+        return httpx.get(REGISTRY + '/subjects', timeout=2).status_code == 200
+    except Exception:
+        return False
+
+
+@pytest.mark.skipif(not _registry_up(), reason=f'no schema registry at {REGISTRY}')
+def test_avro_and_json_schema_values_are_decoded_and_masked(kafka):
+    import io
+    import httpx
+    fastavro = pytest.importorskip('fastavro')
+    svc, tools, topic, admin, producer = kafka
+    from sajha.connectors import broker
+    from sajha.connectors.model import parse
+    avro = {'type': 'record', 'name': 'Order', 'fields': [{'name': 'order_id', 'type': 'string'},
+            {'name': 'total', 'type': 'double'}, {'name': 'email', 'type': 'string'}]}
+    hdr = {'Content-Type': 'application/vnd.schemaregistry.v1+json'}
+    sid = httpx.post(f'{REGISTRY}/subjects/{topic}-value/versions', headers=hdr,
+                     json={'schema': json.dumps(avro)}).json()['id']
+    buf = io.BytesIO()
+    fastavro.schemaless_writer(buf, fastavro.parse_schema(avro), {'order_id': 'A-1', 'total': 12.5,
+                                                                  'email': 'a@example.com'})
+    avro_bytes = b'\x00' + sid.to_bytes(4, 'big') + buf.getvalue()
+    js = {'type': 'object', 'properties': {'n': {'type': 'integer'}}}
+    jid = httpx.post(f'{REGISTRY}/subjects/{topic}-json/versions', headers=hdr,
+                     json={'schemaType': 'JSON', 'schema': json.dumps(js)}).json()['id']
+    json_bytes = b'\x00' + jid.to_bytes(4, 'big') + json.dumps({'n': 7}).encode()
+    conn = parse({'id': 'evbus', 'kind': 'kafka', 'options': {'bootstrap_servers': BROKER,
+                  'schema_registry_url': REGISTRY}, 'allow': {'topics': ['sajha_test_*']},
+                  'masking': [{'column': 'email', 'mode': 'redact'}]})
+    reg = broker.registry_for(conn)
+    decoded = broker.mask_event(conn, broker.decode(avro_bytes, registry=reg))
+    assert decoded == {'order_id': 'A-1', 'total': 12.5, 'email': '[REDACTED]'}
+    assert broker.decode(json_bytes, registry=reg) == {'n': 7}
+    assert broker.decode(avro_bytes)['_encoded'] == 'schema-registry'           # no registry: a stub
+    bad = broker.decode(b'\x00' + (99999).to_bytes(4, 'big') + b'x', registry=reg)
+    assert bad['_encoded'] == 'schema-registry' and 'error' in bad
+    latest = reg.latest(f'{topic}-value')
+    assert latest['type'] == 'AVRO' and [f['name'] for f in latest['fields']] == ['order_id', 'total', 'email']

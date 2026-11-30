@@ -1,0 +1,32 @@
+# SAJHA example policy (disabled): governing streaming platforms' own MCP servers proxied through SAJHA.
+#
+# Pairs with config/mcp_servers/16_streaming_vendors.json.example (docs/architecture/Streaming Tools.md
+# section 8). The vendors' servers are bounded request/response tools; SAJHA adds what they lack:
+# a refusal of SQL that is not a SELECT (Lenses' execute_sql has no read-only mode), approval for any
+# write that gets through, PII redaction on every result, rate limits and daily quotas per user, and
+# the audit record of every call. To use it, set "enabled: true" below. The rule language:
+# docs/architecture/Policy and Audit.md section 3.
+name: example-streaming-vendors
+description: Guard rails for the Confluent, StreamNative and Lenses MCP servers when proxied.
+enabled: false
+rules:
+  - id: lenses-sql-reads-only
+    description: Lenses SQL Studio accepts INSERT and DELETE; only a SELECT may run through SAJHA.
+    match: {tools: [lenses__execute_sql]}
+    constraints:
+      sql: {pattern: '(?is)^\s*(with\b.*\bselect\b|select\b)', not_pattern: '(?i)\b(insert|delete|update|drop|alter|create|truncate)\b'}
+
+  - id: vendor-writes-need-approval
+    description: Anything that may write at the vendor (no readOnlyHint) waits for the caller's confirmation.
+    match:
+      tools: [confluent__*, streamnative__*, lenses__*]
+      annotations: {readOnlyHint: {ne: true}}
+    effect: require_approval
+    approval: {approver: caller}
+
+  - id: vendor-reads-redacted-and-limited
+    description: Message samples and SQL rows can carry personal data; results are redacted and calls metered.
+    match: {tools: [confluent__consume-messages, confluent__get-flink-statement-results, lenses__execute_sql]}
+    redact: {emails: true, phones: true, cards: true}
+    rate_limit: {limit: 30, window: 1m, per: [tool, caller]}
+    quota: {limit: 500, period: day, per: [caller]}

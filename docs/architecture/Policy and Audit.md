@@ -185,6 +185,12 @@ Obligations accumulate from every matching rule and are applied in this order:
 4. the tool runs;
 5. `redact` and `screen_output` on the result (section 4).
 
+A rule may also carry `stream`, an obligation that only streaming tools read:
+`{max_lifetime, max_events_per_read, min_window_seconds, modes, max_subscriptions}`. The stream
+service applies it when a stream is opened and on every read of it; when several matching rules
+carry one, the tightest wins (the smallest maximum, the largest minimum, the modes common to all).
+What each field does: [Streaming Tools](Streaming%20Tools.md) section 7.
+
 ### 3.3 Conditions
 
 The same grammar serves `match.arguments` (does this rule apply?) and `constraints` (is this

@@ -2,6 +2,36 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
+## v8.17.0 (November 2026) — streaming tools: watches as tasks, Schema Registry, policy, vendor servers
+
+### Added
+
+- **A stream watch as an MCP task.** `sajha_stream_watch` declares `execution.taskSupport: optional`;
+  armed by a 2026-07-28 client that declares the tasks extension it answers with a task that follows the
+  watch's durable record (a remote-task handler, kind `stream_watch`): `working` while armed,
+  `completed` with the fire when it first fires (or `fired: false` when it expires), `cancelled` when the
+  watch is deleted; `tasks/cancel` deletes the watch.
+- **Schema Registry decoding for Kafka connections** (`options.schema_registry_url`, optional basic auth
+  `schema_registry_user` with `secrets.schema_registry_password`): Avro (optional `fastavro`) and JSON
+  Schema values and keys are decoded before masking and storage; schemas are fetched by id once per
+  process; Protobuf, a missing registry or an unknown id give a stub with the reason.
+  `<id>__describe_topic` shows the topic's key and value schemas.
+- **The policy `stream` obligation** (Policy and Audit §3.2): `stream: {max_lifetime,
+  max_events_per_read, min_window_seconds, modes, max_subscriptions}` on a rule, merged tightest-wins
+  across matching rules and applied when a stream opens and on every read.
+- **The recipe for proxying streaming platforms' own MCP servers:** the template
+  `config/mcp_servers/16_streaming_vendors.json.example` (Confluent `mcp-confluent`, StreamNative `snmcp
+  --read-only`, Lenses `lenses-mcp`; each disabled until configured and narrowed to its read tools) and
+  the example policy `config/policies/example-streaming-vendors.yaml` (only a `SELECT` reaches Lenses'
+  `execute_sql`, vendor writes wait for approval, reads redacted, rate-limited and given a quota).
+
+### Documentation
+
+- Streams across SAJHA Net: the owner's decisions on the design's nine open questions are recorded in
+  Streaming Tools §15 and Roadmap L63 (built after the remaining single-server phases).
+- Streaming Tools, Policy and Audit, Data Connectors, the Implementation Plan and the Roadmap follow
+  what shipped.
+
 ## v8.16.0 (November 2026) — streaming tools, first release
 
 ### Added

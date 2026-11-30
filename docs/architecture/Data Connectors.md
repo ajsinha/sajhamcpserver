@@ -336,7 +336,9 @@ connector searches a store the enterprise already has.
 
 A `kafka` connection offers a broker's topics. It is the `stream` family: its record holds
 `options.bootstrap_servers` (required), `security_protocol`, `sasl_mechanism`, `sasl_username`,
-`client_id`, and `secrets.sasl_password` as a reference; `allow.topics` (globs) is the topic
+`client_id`, `schema_registry_url` and `schema_registry_user`, and `secrets.sasl_password` and
+`secrets.schema_registry_password` as references (with a registry, Avro and JSON Schema values are
+decoded; `fastavro` is needed for Avro); `allow.topics` (globs) is the topic
 allowlist, nothing is offered until a topic is named, broker-internal topics (`__...`) never are,
 and `allow.deny_tables` refuses globs. `masking` rules name event fields (a glob over top-level
 field names, or a dotted path such as `customer.email`) and apply to every value before it is

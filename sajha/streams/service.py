@@ -500,26 +500,34 @@ class StreamService:
         live = {r['name'] for _, r in self.store.scan(K.topic('')) if isinstance(r, dict) and 'name' in r}
         if topic.name not in live and len(live) >= settings.get('limits.max_topics'):
             raise StreamError('the server has as many live topics as it allows (streams.limits.max_topics)')
-        mode = arguments.get('mode') or self.default_mode(block)
-        if mode not in self.modes_for(block):
+        ob = self._obligation(tool, arguments)
+        allowed = [m for m in self.modes_for(block) if not ob.get('modes') or m in ob['modes']]
+        mode = arguments.get('mode') or next((m for m in [self.default_mode(block)] + allowed if m in allowed), None)
+        if mode not in allowed:
             raise StreamError(f'mode {mode!r} is not available for this stream (available: '
-                              f'{", ".join(self.modes_for(block)) or "none"})')
+                              f'{", ".join(allowed) or "none"})')
+        if ob.get('max_subscriptions') is not None:
+            same = [s for s in mine if s.get('tool') == tool.name and not s.get('closed')]
+            if len(same) >= ob['max_subscriptions']:
+                raise StreamError(f'policy allows you {ob["max_subscriptions"]} open stream(s) of {tool.name}')
+        self._check_window(ob, arguments)
         self._touch_topic(topic)
         self.ensure_source(topic, prime=True)
         after = self._start_seq(topic, arguments.get('start'))
         now = _now()
         ttl_block = block.get('ttl') or {}
         idle = min(int(ttl_block.get('subscription_idle_seconds') or 10 ** 9), settings.get('ttl.subscription_idle_seconds'))
-        lifetime = min(int(ttl_block.get('subscription_max_seconds') or 10 ** 9), settings.get('ttl.subscription_max_seconds'))
+        lifetime = min(int(ttl_block.get('subscription_max_seconds') or 10 ** 9), settings.get('ttl.subscription_max_seconds'),
+                       int(ob.get('max_lifetime') or 10 ** 9))
         sid = 'st_' + secrets.token_urlsafe(12)
         sub = {'id': sid, 'owner': owner, 'tool': tool.name, 'topic': topic.name, 'base': topic.base,
                'args_digest': _digest8(topic.args), 'mode': mode, 'created': now, 'last_read': now,
                'idle_seconds': idle, 'expires_max': now + lifetime, 'reads': 0, 'events': 0, 'bytes': 0,
                'first_seq': None, 'last_seq': after, 'transcript': '', 'gaps': 0,
-               'source': _policy_source()}
+               'source': _policy_source(), 'obligation': ob}
         self.store.set(K.sub(sid), sub, ttl=idle + _SUB_GRACE)
         self._audit('stream.open', owner, sub, 'success')
-        result = self._result(sub, block, after, mode, arguments, wait_ms=0)
+        result = self._result(sub, block, after, mode, self._cap(ob, arguments), wait_ms=0)
         self._account(sub, result)
         return dict({'stream_id': sid, 'topic': topic.base, 'mode': mode,
                      'expires_at': int(min(now + idle, sub['expires_max'])),
@@ -551,6 +559,33 @@ class StreamService:
                         return seq - 1
                 after = batch[-1][0]
         raise StreamError("start must be 'now', 'earliest', or one of {last: N}, {seconds_back: N}, {time: N}")
+
+    @staticmethod
+    def _obligation(tool: Any, arguments: Dict[str, Any]) -> Dict[str, Any]:
+        """The policy ``stream`` obligation of the rules matching this open (Policy and Audit §3.2)."""
+        try:
+            from sajha.policy import get_engine
+            return get_engine().stream_obligation(tool, arguments) or {}
+        except Exception as e:
+            logger.debug(f'stream obligation: {e}')
+            return {}
+
+    @staticmethod
+    def _check_window(ob: Dict[str, Any], args: Dict[str, Any]) -> None:
+        least = ob.get('min_window_seconds')
+        w = args.get('window_seconds')
+        if least and w is not None and float(w) < least:
+            raise StreamError(f'policy requires digest windows of at least {least} seconds')
+
+    @staticmethod
+    def _cap(ob: Dict[str, Any], args: Dict[str, Any]) -> Dict[str, Any]:
+        most = ob.get('max_events_per_read')
+        if not most:
+            return args
+        args = dict(args)
+        for k in ('max_events', 'max_rows'):
+            args[k] = min(int(args.get(k) or most), most)
+        return args
 
     def _get_sub(self, sid: Any) -> Dict[str, Any]:
         if not isinstance(sid, str) or not sid.startswith('st_') or len(sid) > 64:
@@ -585,9 +620,13 @@ class StreamService:
                                  max_age_seconds=settings.get('ttl.cursor_max_age_seconds'))
         except cursors.CursorError as e:
             raise StreamError(str(e))
+        ob = sub.get('obligation') or {}
+        allowed = [m for m in self.modes_for(block) if not ob.get('modes') or m in ob['modes']]
         mode = arguments.get('mode') or sub.get('mode')
-        if mode not in self.modes_for(block):
-            raise StreamError(f'mode {mode!r} is not available (available: {", ".join(self.modes_for(block))})')
+        if mode not in allowed:
+            raise StreamError(f'mode {mode!r} is not available (available: {", ".join(allowed)})')
+        self._check_window(ob, arguments)
+        arguments = self._cap(ob, arguments)
         topic = Topic(sub['topic'], sub['base'], sub['tool'], {})
         rec = self._topic_record(sub['topic'])
         if rec is not None:

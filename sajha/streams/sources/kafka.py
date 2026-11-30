@@ -128,7 +128,8 @@ class KafkaSource(StreamSource):
             self._fail(f'{e.__class__.__name__}: {e}')
             self._close()
             return
-        from sajha.connectors.broker import decode, mask_event
+        from sajha.connectors.broker import decode, mask_event, registry_for
+        reg = registry_for(conn)
         items: List[Dict[str, Any]] = []
         deadline = time.time() + POLL_SECONDS
         try:
@@ -142,8 +143,8 @@ class KafkaSource(StreamSource):
                             continue
                         raise SourceError(str(m.error()))
                     ts_type, ts = m.timestamp()
-                    value = mask_event(conn, decode(m.value()))
-                    data = {'key': decode(m.key()), 'value': value, 'partition': m.partition(),
+                    value = mask_event(conn, decode(m.value(), registry=reg))
+                    data = {'key': decode(m.key(), registry=reg), 'value': value, 'partition': m.partition(),
                             'offset': m.offset(), 'timestamp': ts / 1000.0 if ts and ts > 0 else None}
                     items.append({'id': f'{m.partition()}:{m.offset()}', 'time': data['timestamp'], 'data': data})
                     self.state.setdefault('offsets', {})[str(m.partition())] = m.offset() + 1

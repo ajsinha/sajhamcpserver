@@ -50,7 +50,8 @@ JSON_TYPES = ('string', 'number', 'integer', 'boolean', 'array', 'object', 'null
 
 POLICY_KEYS = {'name', 'description', 'enabled', 'rules', 'version'}
 RULE_KEYS = {'id', 'description', 'match', 'effect', 'reason', 'approval', 'constraints', 'rate_limit',
-             'quota', 'redact', 'screen_output', 'enabled'}
+             'quota', 'redact', 'screen_output', 'enabled', 'stream'}
+STREAM_MODES = ('state', 'digest', 'events')
 MATCH_KEYS = {'tools', 'exclude_tools', 'groups', 'annotations', 'callers', 'sources', 'time', 'arguments',
               'data_classes', 'flow', 'destination', 'proxied'}
 FLOWS = ('arguments', 'results')
@@ -457,6 +458,58 @@ class Limit:
 
 
 @dataclass
+class StreamObligation:
+    """``stream:`` on a rule: limits on streaming tools (docs/architecture/Streaming Tools.md §7). When
+    several rules match, the tightest wins: the smallest maximum, the largest minimum, the common modes."""
+    max_lifetime: Optional[float] = None         # seconds a subscription may live
+    max_events_per_read: Optional[int] = None    # events (or rows) in one result
+    min_window_seconds: Optional[int] = None     # the smallest digest window
+    modes: Optional[Tuple[str, ...]] = None      # read modes allowed
+    max_subscriptions: Optional[int] = None      # open subscriptions per caller to the matched streams
+
+    KEYS = ('max_lifetime', 'max_events_per_read', 'min_window_seconds', 'modes', 'max_subscriptions')
+
+    @classmethod
+    def parse(cls, raw: Any, where: str) -> 'StreamObligation':
+        if not isinstance(raw, dict) or not raw:
+            raise PolicyParseError(f'{where}: expected a mapping of {", ".join(cls.KEYS)}')
+        _unknown(raw, set(cls.KEYS), where)
+        ob = cls()
+        if raw.get('max_lifetime') is not None:
+            ob.max_lifetime = parse_duration(raw['max_lifetime'], f'{where}.max_lifetime')
+        for k in ('max_events_per_read', 'min_window_seconds', 'max_subscriptions'):
+            v = raw.get(k)
+            if v is not None:
+                if isinstance(v, bool) or not isinstance(v, int) or v < (0 if k == 'max_subscriptions' else 1):
+                    raise PolicyParseError(f'{where}.{k}: a whole number')
+                setattr(ob, k, v)
+        if raw.get('modes') is not None:
+            modes = tuple(m.lower() for m in _str_list(raw['modes'], f'{where}.modes'))
+            bad = [m for m in modes if m not in STREAM_MODES]
+            if bad or not modes:
+                raise PolicyParseError(f'{where}.modes: some of {", ".join(STREAM_MODES)}')
+            ob.modes = modes
+        return ob
+
+    def merge(self, other: 'StreamObligation') -> 'StreamObligation':
+        def lo(a, b):
+            return b if a is None else (a if b is None else min(a, b))
+
+        def hi(a, b):
+            return b if a is None else (a if b is None else max(a, b))
+        modes = self.modes if other.modes is None else (other.modes if self.modes is None else
+                                                         tuple(m for m in self.modes if m in other.modes))
+        return StreamObligation(lo(self.max_lifetime, other.max_lifetime),
+                                lo(self.max_events_per_read, other.max_events_per_read),
+                                hi(self.min_window_seconds, other.min_window_seconds), modes,
+                                lo(self.max_subscriptions, other.max_subscriptions))
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {k: (list(v) if isinstance(v, tuple) else v) for k in self.KEYS
+                if (v := getattr(self, k)) is not None}
+
+
+@dataclass
 class CustomPattern:
     name: str
     regex: 're.Pattern'
@@ -530,6 +583,7 @@ class Rule:
     quota: Optional[Limit] = None
     redact: Optional[RedactSpec] = None
     screen_output: Optional[str] = None
+    stream: Optional[StreamObligation] = None
     enabled: bool = True
     raw: Dict[str, Any] = field(default_factory=dict)
 
@@ -580,6 +634,8 @@ class Rule:
             if so not in SCREEN_MODES:
                 raise PolicyParseError(f'{where}.screen_output: one of {", ".join(SCREEN_MODES)}')
             r.screen_output = so
+        if raw.get('stream') is not None:
+            r.stream = StreamObligation.parse(raw['stream'], f'{where}.stream')
         return r
 
     def summary(self) -> Dict[str, Any]:
@@ -595,6 +651,8 @@ class Rule:
                                            + [f'class:{c}' for c in self.redact.data_classes]))
         if self.screen_output:
             ob.append(f'screen {self.screen_output}')
+        if self.stream:
+            ob.append('stream ' + ', '.join(f'{k} {v}' for k, v in self.stream.to_dict().items()))
         return {'id': self.id, 'key': self.key, 'description': self.description, 'effect': self.effect,
                 'reason': self.reason, 'approver': self.approver if self.effect == 'require_approval' else None,
                 'obligations': ob, 'enabled': self.enabled, 'match': self.raw.get('match') or {}}

@@ -13,8 +13,9 @@ The driver is ``confluent-kafka`` (Apache-2.0), imported only when a broker conn
 Connection record fields::
 
     options: bootstrap_servers*, security_protocol (PLAINTEXT, SSL, SASL_SSL, SASL_PLAINTEXT),
-             sasl_mechanism (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512), sasl_username, client_id
-    secrets: sasl_password (env:/file:/db: reference)
+             sasl_mechanism (PLAIN, SCRAM-SHA-256, SCRAM-SHA-512), sasl_username, client_id,
+             schema_registry_url, schema_registry_user
+    secrets: sasl_password, schema_registry_password (env:/file:/db: references)
     allow:   topics (globs; nothing is exposed until named), deny_tables (globs to refuse)
     masking: [{column: <field glob or a.b path>, mode}] applied to every event value before it is stored
 """
@@ -23,9 +24,10 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
 import time
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from sajha.connectors.model import Connection
 
@@ -111,10 +113,14 @@ def describe_topic(conn: Connection, topic: Any, tool: str = '') -> Dict[str, An
         consumer.close()
     from sajha.streams import topics as stream_topics
     base = f'{conn.id}/{topic}'
-    return {'connection': conn.id, 'topic': topic, 'partitions': parts,
-            'messages': sum(p['messages'] for p in parts), 'stream_tool': f'{conn.id}__stream',
-            'stream_topic': base, 'stream_enabled': stream_topics.enabled(base),
-            'materialized': stream_topics.materialized(base)}
+    out = {'connection': conn.id, 'topic': topic, 'partitions': parts,
+           'messages': sum(p['messages'] for p in parts), 'stream_tool': f'{conn.id}__stream',
+           'stream_topic': base, 'stream_enabled': stream_topics.enabled(base),
+           'materialized': stream_topics.materialized(base)}
+    reg = registry_for(conn)
+    if reg is not None:                      # the topic's schemas, by the default subject naming
+        out['schemas'] = {part: reg.latest(f'{topic}-{part}') for part in ('key', 'value')}
+    return out
 
 
 def test(conn: Connection) -> Dict[str, Any]:
@@ -125,16 +131,112 @@ def test(conn: Connection) -> Dict[str, Any]:
             'topics': len(allowed), 'ms': int((time.perf_counter() - t0) * 1000)}
 
 
+# ── Schema Registry ──────────────────────────────────────────────────
+
+class Registry:
+    """A Confluent-compatible Schema Registry (``options.schema_registry_url``; basic auth with
+    ``options.schema_registry_user`` and ``secrets.schema_registry_password``). Schemas are fetched by
+    id once per process (an id never changes) through the connector's own HTTP client: the
+    administrator sets the URL, as for the vector stores."""
+
+    _cache: Dict[Tuple[str, int], Dict[str, Any]] = {}
+    _lock = threading.Lock()
+
+    def __init__(self, conn: Connection):
+        self.conn = conn
+        self.url = str(conn.options.get('schema_registry_url') or '').rstrip('/')
+
+    def _auth(self):
+        user = self.conn.options.get('schema_registry_user')
+        ref = self.conn.secrets.get('schema_registry_password')
+        if not user and not ref:
+            return None
+        from sajha.federation.security import secrets
+        return (str(user or ''), (secrets().resolve(ref) or '') if ref else '')
+
+    def _get(self, path: str) -> Any:
+        import httpx
+        r = httpx.get(self.url + path, auth=self._auth(), timeout=self.conn.timeout_seconds or _TIMEOUT,
+                      headers={'Accept': 'application/vnd.schemaregistry.v1+json'})
+        if r.status_code >= 400:
+            raise BrokerError(f'the schema registry answered {r.status_code} for {path}')
+        return r.json()
+
+    def schema(self, schema_id: int) -> Dict[str, Any]:
+        key = (self.url, int(schema_id))
+        with self._lock:
+            hit = self._cache.get(key)
+        if hit is not None:
+            return hit
+        doc = self._get(f'/schemas/ids/{int(schema_id)}')
+        kind = str(doc.get('schemaType') or 'AVRO').upper()
+        entry: Dict[str, Any] = {'type': kind, 'raw': doc.get('schema')}
+        if kind == 'AVRO':
+            import fastavro
+            entry['parsed'] = fastavro.parse_schema(json.loads(doc['schema']))
+        with self._lock:
+            if len(self._cache) > 2000:
+                self._cache.clear()
+            self._cache[key] = entry
+        return entry
+
+    def latest(self, subject: str) -> Optional[Dict[str, Any]]:
+        try:
+            doc = self._get(f'/subjects/{subject}/versions/latest')
+        except BrokerError:
+            return None
+        kind = str(doc.get('schemaType') or 'AVRO').upper()
+        out: Dict[str, Any] = {'subject': subject, 'version': doc.get('version'), 'id': doc.get('id'), 'type': kind}
+        if kind == 'AVRO':
+            try:
+                s = json.loads(doc.get('schema') or '{}')
+                out['name'] = s.get('name')
+                out['fields'] = [{'name': f.get('name'), 'type': f.get('type')} for f in (s.get('fields') or [])][:100]
+            except Exception:
+                pass
+        return out
+
+
+def registry_for(conn: Connection) -> Optional[Registry]:
+    return Registry(conn) if conn.options.get('schema_registry_url') else None
+
+
+def _jsonable(v: Any) -> Any:
+    if isinstance(v, dict):
+        return {str(k): _jsonable(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_jsonable(x) for x in v]
+    if isinstance(v, (bytes, bytearray)):
+        return {'_binary': True, 'bytes': len(v), 'preview_base64': base64.b64encode(bytes(v[:48])).decode('ascii')}
+    if isinstance(v, (str, int, float, bool)) or v is None:
+        return v
+    return str(v)                      # decimals, dates, UUIDs
+
+
 # ── decoding and masking ─────────────────────────────────────────────
 
-def decode(raw: Optional[bytes], max_bytes: int = 8192) -> Any:
+def decode(raw: Optional[bytes], max_bytes: int = 8192, registry: Optional[Registry] = None) -> Any:
     """A message key or value as JSON when it is JSON, else text, else a size-marked stub. A value in
-    the Confluent Schema Registry wire format (magic byte 0 and a schema id) is reported as such:
-    registry decoding is a later phase (Roadmap)."""
+    the Confluent Schema Registry wire format (magic byte 0 and a schema id) is decoded through the
+    connection's registry when it has one: Avro and JSON Schema; Protobuf is reported as such."""
     if raw is None:
         return None
     if len(raw) >= 5 and raw[0] == 0:
-        return {'_encoded': 'schema-registry', 'schema_id': int.from_bytes(raw[1:5], 'big'), 'bytes': len(raw)}
+        schema_id = int.from_bytes(raw[1:5], 'big')
+        stub = {'_encoded': 'schema-registry', 'schema_id': schema_id, 'bytes': len(raw)}
+        if registry is None:
+            return dict(stub, note='the connection has no schema_registry_url')
+        try:
+            entry = registry.schema(schema_id)
+            if entry['type'] == 'AVRO':
+                import io
+                import fastavro
+                return _jsonable(fastavro.schemaless_reader(io.BytesIO(raw[5:]), entry['parsed']))
+            if entry['type'] == 'JSON':
+                return json.loads(raw[5:].decode('utf-8'))
+            return dict(stub, schema_type=entry['type'], note='Protobuf decoding is not built yet')
+        except Exception as e:
+            return dict(stub, error=f'{e.__class__.__name__}: {str(e)[:200]}')
     try:
         text = raw.decode('utf-8')
     except UnicodeDecodeError:

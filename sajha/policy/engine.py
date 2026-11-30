@@ -116,6 +116,7 @@ class Decision:
     limits: List[Tuple[Rule, Limit, str]] = field(default_factory=list)   # (rule, limit, 'rate'|'quota')
     redact: Optional[RedactSpec] = None
     screen: Optional[str] = None
+    stream: Any = None                               # StreamObligation of the matching rules, merged
 
     def to_dict(self) -> Dict[str, Any]:
         return {'effect': self.effect, 'kind': self.kind, 'reason': self.reason, 'rule': self.rule,
@@ -127,7 +128,8 @@ class Decision:
                                  'period': lim.period or None, 'per': list(lim.per)} for r, lim, t in self.limits],
                 'redact': ({'kinds': list(self.redact.kinds) + [c.name for c in self.redact.custom],
                             'mode': self.redact.mode} if self.redact else None),
-                'screen_output': self.screen}
+                'screen_output': self.screen,
+                'stream': self.stream.to_dict() if self.stream else None}
 
 
 class Enforcement:
@@ -258,7 +260,24 @@ class PolicyEngine:
                 d.redact = r.redact if d.redact is None else d.redact.merge(r.redact)
             if r.screen_output and SCREEN_RANK[r.screen_output] > SCREEN_RANK.get(d.screen or '', 0):
                 d.screen = r.screen_output
+            if r.stream:
+                d.stream = r.stream if d.stream is None else d.stream.merge(r.stream)
         return d
+
+    def stream_obligation(self, tool, arguments: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """The merged ``stream`` obligation of the rules matching a call of a streaming tool (None when
+        no rule has one). Pure: no audit, counters or approvals; the open itself was enforced already."""
+        if not self.active():
+            return None
+        from sajha.observability.caller import current
+        from sajha.policy import context
+        name = getattr(tool, 'name', str(tool))
+        cfg = getattr(tool, 'config', None) or {}
+        ann = cfg.get('annotations') if isinstance(cfg, dict) else None
+        call = Call(name, arguments if isinstance(arguments, dict) else {}, current(), context.source(),
+                    ann if isinstance(ann, dict) else {}, aliases=tool_aliases(tool))
+        d = self.evaluate(call)
+        return d.stream.to_dict() if d.stream else None
 
     def residency(self, call: Call) -> Decision:
         """A residency decision (SAJHA Net, design §12): only residency rules (those naming data classes,

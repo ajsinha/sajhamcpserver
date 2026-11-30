@@ -1,0 +1,42 @@
+{
+  "_comment": "Streaming platforms' own MCP servers (Confluent, StreamNative, Lenses) proxied under SAJHA's access rules, policy, approvals, redaction and audit (docs/architecture/Streaming Tools.md section 8). Each is disabled until you set its paths and variables; each is read-only at the vendor where the vendor allows it, and SAJHA narrows it again with the tools globs below and the policy example config/policies/example-streaming-vendors.yaml. Commands are the vendors' own (their READMEs). Requires federation.allow_stdio: true.",
+  "mcpServers": {
+    "confluent": {
+      "command": "npx",
+      "args": ["-y", "@confluentinc/mcp-confluent", "--config", "/etc/sajha/confluent-mcp/config.yaml"],
+      "_args_comment": "config.yaml is Confluent's own file (CONFIGURATION.md): a connection of type direct with bootstrap_servers, schema_registry.endpoint and read_only: true; credentials as ${KAFKA_API_KEY}, ${KAFKA_API_SECRET}, ${SCHEMA_REGISTRY_API_KEY}, ${SCHEMA_REGISTRY_API_SECRET} from the environment.",
+      "env": {"KAFKA_API_KEY": "${KAFKA_API_KEY:}", "KAFKA_API_SECRET": "${KAFKA_API_SECRET:}",
+              "SCHEMA_REGISTRY_API_KEY": "${SCHEMA_REGISTRY_API_KEY:}", "SCHEMA_REGISTRY_API_SECRET": "${SCHEMA_REGISTRY_API_SECRET:}"},
+      "isolation": "none",
+      "_isolation_comment": "It reads its config file and reaches the brokers from the host; give it a container (an image with Node.js, the file mounted, the brokers allowlisted) before production.",
+      "vendor": "confluent",
+      "tools": ["list-topics", "get-topic-config", "get-partition-offsets", "consume-messages", "list-consumer-groups",
+                "describe-consumer-group", "get-consumer-group-lag", "list-flink-statements",
+                "get-flink-statement-results", "list-schemas", "search-topics-by-*", "list-tags"],
+      "_tools_comment": "Reads only: produce, create, alter and delete tools are left out by the globs.",
+      "enabled": false
+    },
+    "streamnative": {
+      "command": "snmcp",
+      "args": ["stdio", "--read-only", "--use-external-kafka", "--kafka-bootstrap-servers", "${KAFKA_BOOTSTRAP_SERVERS}",
+               "--kafka-schema-registry-url", "${SCHEMA_REGISTRY_URL:}"],
+      "_args_comment": "snmcp is StreamNative's binary (a release binary or brew install streamnative/streamnative/snmcp). --read-only registers no write or destructive tool, so kafka_client_consume (which can commit offsets) is not offered; add --kafka-auth-* flags for SASL.",
+      "isolation": "none",
+      "vendor": "streamnative",
+      "enabled": false
+    },
+    "lenses": {
+      "command": "uv",
+      "args": ["run", "--project", "/opt/lenses-mcp", "--with", "fastmcp", "fastmcp", "run", "/opt/lenses-mcp/src/lenses_mcp/server.py"],
+      "env": {"LENSES_URL": "${LENSES_URL}", "LENSES_API_KEY": "${LENSES_API_KEY}"},
+      "isolation": "none",
+      "_isolation_comment": "/opt/lenses-mcp is a checkout of lensesio/lenses-mcp; its Docker image is lensesio/mcp.",
+      "vendor": "lenses",
+      "tools": ["list_topics", "get_topic", "get_topic_partitions", "list_datasets", "get_dataset",
+                "get_dataset_message_metrics", "list_topic_metadata", "get_topic_metadata", "execute_sql",
+                "list_sql_processors", "get_sql_processor", "list_consumer_groups", "list_consumer_groups_by_topic"],
+      "_tools_comment": "Reads only. Lenses has no read-only mode and its execute_sql accepts INSERT and DELETE: the policy example refuses SQL that is not a SELECT.",
+      "enabled": false
+    }
+  }
+}

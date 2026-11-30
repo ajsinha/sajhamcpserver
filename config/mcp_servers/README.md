@@ -27,6 +27,7 @@ SAJHA servers is in [SAJHA Net](../../docs/architecture/SAJHA%20Net.md#56-vendor
 | `13_atlassian_cloud_oauth.json.example` | Atlassian's remote server for Jira and Confluence Cloud with each user's own Atlassian sign-in (`oauth_user`, dynamic client registration) |
 | `14_github_oauth.json.example` | GitHub's remote server with each user's GitHub sign-in through an OAuth app your organisation registers (`client_id`, `client_secret_ref`), read scopes by default and `repo` only for users who allow changes |
 | `15_google_workspace_oauth.json.example` | Google Drive and Calendar with each user's Google sign-in through an OAuth client in your Google Cloud project; Gmail noted as needing an approval rule for sending; disabled until you set the server's URL |
+| `16_streaming_vendors.json.example` | Streaming platforms' own MCP servers (Confluent's `mcp-confluent`, StreamNative's `snmcp`, Lenses' `lenses-mcp`), each read-only at the vendor where it can be and narrowed to its read tools; pair it with `config/policies/example-streaming-vendors.yaml` ([Streaming Tools](../../docs/architecture/Streaming%20Tools.md) section 8) |
 
 ## Keys
 

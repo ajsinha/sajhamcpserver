@@ -146,8 +146,20 @@ class WatchService:
         self.streams._audit('stream.watch.create', caller.user_id, {'id': wid, 'topic': topic.name, 'tool': tool.name},
                             'success', condition=cond, max_fires=max_fires, workflow=(workflow or {}).get('name'))
         self.streams.ensure_source(topic)
-        return {'watch_id': wid, 'state': 'armed', 'expires_at': int(now + ttl), 'resource': URI + wid,
-                'how': 'Poll with sajha_stream_watch {action: "get", watch_id}; or subscribe to the resource.'}
+        out = {'watch_id': wid, 'state': 'armed', 'expires_at': int(now + ttl), 'resource': URI + wid,
+               'how': 'Poll with sajha_stream_watch {action: "get", watch_id}; or subscribe to the resource.'}
+        # Called as an MCP task (tasks extension): the task follows this watch's durable record until it
+        # first fires, expires or is deleted (WatchTaskHandler below), on any worker and across restarts
+        try:
+            from sajha.core.mcp_tool_context import current_context
+            tctx = current_context()
+        except Exception:
+            tctx = None
+        if tctx is not None and getattr(tctx, 'task_id', None):
+            tctx.remote_task = {'kind': TASK_KIND, 'watch_id': wid, 'status': 'working',
+                                'status_message': 'Watch armed; the task completes when it first fires'}
+            out['how'] = 'Follow the task (tasks/get or notifications/tasks); tasks/cancel deletes the watch.'
+        return out
 
     def _all(self) -> List[Dict[str, Any]]:
         return [w for _, w in self.store.scan(K()) if isinstance(w, dict) and 'id' in w]
@@ -340,6 +352,65 @@ class _Skip(Exception):
     pass
 
 
+TASK_KIND = 'stream_watch'
+
+
+def _call_result(payload: Dict[str, Any]) -> Dict[str, Any]:
+    import json
+    return {'content': [{'type': 'text', 'text': json.dumps(payload, default=str)}],
+            'structuredContent': payload, 'isError': False}
+
+
+class WatchTaskHandler:
+    """Follows an MCP task that stands for a watch (``sajha/core/mcp_tasks.py`` remote handler, kind
+    ``stream_watch``): the task is ``working`` while the watch is armed or paused, ``completed`` with the
+    fire when it first fires (or with ``fired: false`` when it expires or reaches its end without one),
+    and ``cancelled`` when the watch is deleted. ``tasks/cancel`` deletes the watch."""
+
+    def _store(self):
+        from sajha.core.state import get_state_store
+        return get_state_store()
+
+    def refresh(self, rec: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        wid = (rec.get('remote') or {}).get('watch_id')
+        w = self._store().get(K(wid)) if wid else None
+        if not isinstance(w, dict):
+            return {'status': 'cancelled', 'status_message': 'The watch was deleted'}
+        fires = self._store().get(KF(wid)) or []
+        if int(w.get('fires') or 0) >= 1 and fires:
+            first = fires[0]
+            return {'status': 'completed', 'status_message': 'The watch fired',
+                    'result': _call_result({'watch_id': wid, 'fired': True, 'fire': first,
+                                            'fires': int(w.get('fires') or 0), 'state': w.get('state')})}
+        if w.get('state') == 'expired' or _now() > float(w.get('expires') or 0):
+            return {'status': 'completed', 'status_message': 'The watch expired without firing',
+                    'result': _call_result({'watch_id': wid, 'fired': False, 'state': 'expired'})}
+        msg = 'Watch paused' if w.get('state') == 'paused' else 'Watch armed; waiting for its condition'
+        return {'status': 'working', 'status_message': msg}
+
+    def update(self, rec: Dict[str, Any], responses: Dict[str, Any]) -> None:
+        raise ValueError('a watch task takes no input')
+
+    def cancel(self, rec: Dict[str, Any]) -> None:
+        wid = (rec.get('remote') or {}).get('watch_id')
+        store = self._store()
+        w = store.get(K(wid)) if wid else None
+        store.delete(K(wid))
+        store.delete(KF(wid))
+        try:
+            from sajha.streams.service import get_service
+            get_service()._audit('stream.watch.delete', (w or {}).get('owner') or rec.get('owner'),
+                                 {'id': wid, 'topic': (w or {}).get('topic'), 'tool': (w or {}).get('tool')},
+                                 'success', via='tasks/cancel')
+        except Exception:
+            pass
+
+
+def register_task_handler() -> None:
+    from sajha.core.mcp_tasks import register_remote_handler
+    register_remote_handler(TASK_KIND, WatchTaskHandler())
+
+
 def _small(v: Any, limit: int = 2000) -> Any:
     import json
     text = json.dumps(v, default=str)
@@ -352,6 +423,7 @@ _wlock = threading.Lock()
 
 def get_watch_service() -> WatchService:
     global _watch
+    register_task_handler()
     from sajha.streams.service import get_service
     svc = get_service()
     with _wlock:
