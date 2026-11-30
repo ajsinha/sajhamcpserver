@@ -55,6 +55,12 @@ Not offered:
 - **FIRMS without a key.** `hazards_active_fires` makes no request and says that `FIRMS_MAP_KEY` is not
   set; the live tool check reports it as `not_configured`. FIRMS puts the key in the URL path, so a
   cassette recorded with a real key would hold it: do not record one for this tool (it ships with none).
+- **The earthquake stream.** `hazards_earthquakes_stream` is a streaming tool over `hazards_earthquakes`,
+  offered only while streams are on (`streams.enabled`). Calling it opens a stream and returns a
+  `stream_id`, a cursor and a first result (by default the latest earthquakes by id); read on with
+  `sajha_stream_read` and close with `sajha_stream_close`. Besides `min_magnitude` it takes the
+  arguments every streaming tool takes (`mode`, `start`, `filter`, `fields`, `max_rows`, ...):
+  [Streaming Tools](../../architecture/Streaming%20Tools.md).
 
 ## Examples
 

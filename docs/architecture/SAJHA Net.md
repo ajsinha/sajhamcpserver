@@ -602,6 +602,8 @@ reads. Nothing else crosses: no configuration, credentials or usage data.
 
 A server's catalog source is its own registry (`native`): its own tools, never federated tools unless
 they are external servers (section 5.6), and never proxies unless re-export is on (section 14).
+Streaming tools and the shared `sajha_stream_*` tools are never exported, whatever the rules say
+([Streaming Tools](Streaming%20Tools.md#until-it-is-built)).
 
 ### 7.2 How catalogs travel
 

@@ -59,7 +59,7 @@ Use **Run Again** to repeat the call, and **View execution history** to see earl
 
 ### 5. Create an API key
 
-Open **Admin → API keys** (`/admin/apikeys`, admin only) and create a key. SAJHA generates a key of the form `sja_…`, stores only its hash and shows the full key **once**, so copy it now:
+Open **Admin → API keys** (`/admin/apikeys`, admin only) and create a key. SAJHA generates a key of the form `sja_…` and shows the full key **once**, so copy it now (it is stored as given, or only as a hash with `auth.credential_storage: hashed`; [Security Model](../security/Security%20Model.md#credential-storage-and-files)):
 
 ```bash
 export SAJHA_KEY=sja_your_key_here

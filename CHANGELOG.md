@@ -2,6 +2,29 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
+## v8.17.1 (November 2026) — documentation review
+
+### Documentation
+
+- **README rewritten** as first contact only: what SAJHA is, a quick start with the virtual environment
+  step, and each capability linked to the guide that owns it (now including streaming tools, quantitative
+  planners, open data, business intelligence and reports); no counts or versions.
+- **Every guide checked against the code** (routes, keys, paths, tools, commands, anchors). Fixed:
+  stale streaming statuses (docs index, How SAJHA Fits Together, Streaming Tools, Implementation Plan,
+  Roadmap, where L63 now matches the design in Streaming Tools §15); the streams notices, state, storage,
+  workflow-run trigger and SAJHA Net exclusion in their owning guides (System Notices, Scaling and State,
+  Architecture, Workflows, SAJHA Net); Kafka in Data Connectors and its reference guide; the MCP Studio
+  guide's missing pages and wrong navigation claims; the Security Model's sign-in description (plain or
+  bcrypt, `verify_password`); conformance suite versions kept only in the compliance reports; tutorials 1,
+  2, 4 and 54 brought in line with the code; the bare-metal recipe's install order.
+- The help page's Open Data, Business Intelligence and Reports cards no longer call built or descoped work
+  "planned".
+
+### Fixed
+
+- `deployment/baremetal/install.sh` created `/opt/sajha` as the service user's home before cloning into
+  it, which fails when the home is not empty; the user is now created without a home directory.
+
 ## v8.17.0 (November 2026) — streaming tools: watches as tasks, Schema Registry, policy, vendor servers
 
 ### Added

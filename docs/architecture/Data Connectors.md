@@ -1,8 +1,8 @@
 # SAJHA MCP Server — Data Connectors
 
 Schema-aware, governed, read-only access to enterprise data stores as MCP tools. An
-administrator describes a **connection** once (a database, a warehouse, a vector database or a
-search cluster); SAJHA generates a small, fixed set of tools for it, so an MCP client or
+administrator describes a **connection** once (a database, a warehouse, a vector database, a
+search cluster or a Kafka broker); SAJHA generates a small, fixed set of tools for it, so an MCP client or
 Ask SAJHA can discover the tables, read their columns and query them, under the same access
 control, policy engine, audit, metrics and cache as every other tool.
 
@@ -431,7 +431,10 @@ API Import. The catalog and the pools are per process.
 * Weaviate is searched without multi-tenancy (no tenant is named) and Chroma's search is by
   vector only (its server-side embedding functions are not used).
 * Snowflake, BigQuery and Databricks are tested with mocked DB-API connections; PostgreSQL,
-  MySQL, SQLite and DuckDB against real databases.
+  MySQL, SQLite and DuckDB against real databases; Kafka against a single-node broker when one
+  answers (`tests/test_streams_kafka.py`).
+* Broker connections read only: no produce to a topic and no broker administration. Pulsar is not a
+  kind yet ([Streaming Tools](Streaming%20Tools.md) section 8).
 
 ---
 

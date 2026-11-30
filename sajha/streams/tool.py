@@ -37,7 +37,8 @@ READ_ONLY = {'readOnlyHint': True, 'idempotentHint': False, 'openWorldHint': Tru
 
 
 def validate_block(name: str, config: Dict[str, Any]) -> List[str]:
-    """Problems that keep a streaming tool config from loading (the lint rule ``stream-config``)."""
+    """Problems that keep a streaming tool config from loading (checked when the registry loads it; the
+    schema linter has no stream rule yet)."""
     block = config.get('stream')
     out: List[str] = []
     if not isinstance(block, dict):

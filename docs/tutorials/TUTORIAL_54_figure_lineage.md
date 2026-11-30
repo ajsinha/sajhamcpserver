@@ -297,6 +297,6 @@ panel open: False | focus back on: 8.44717712 percent
 ## Next
 
 - Quantities, units and lineage: [Quantitative Planners](../architecture/Quantitative%20Planners.md) §2
-- This is the last tutorial; the [documentation index](../README.md) lists every guide
+- Next tutorial: [Read a Kafka Topic as a Governed Stream](TUTORIAL_55_streaming_tools.md)
 
 Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com

@@ -7,13 +7,13 @@
 > switch for every feature and the Streams console pages are built. Still to build, in the later
 > phases of the streaming wave of the
 > [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools): conflation, readable
-> stream and watch resources, SDK and CLI helpers, SQL over a window (section 9), Pulsar, the
-> federated source and the benchmark. Each
+> stream and watch resources, SDK and CLI helpers, SQL over a window (section 9), Pulsar, Protobuf
+> decoding, the federated source and the benchmark. Each
 > section says which parts are planned. Streams across SAJHA Net are a separate design
 > (section 15). Keys are in the
 > [Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools), routes
 > in the [API Reference](../protocol/API%20Reference.md), pages in [Architecture](Architecture.md)
-> section 10.
+> section 10. A walk-through is [Tutorial 55](../tutorials/TUTORIAL_55_streaming_tools.md).
 
 This document owns the topic: how SAJHA offers realtime feeds (a Kafka or Pulsar topic, a
 polled public data source, SAJHA's own events, a proxied server's changing resource) as
@@ -147,7 +147,7 @@ A streaming tool config, complete:
   "annotations": {"readOnlyHint": true, "openWorldHint": true},
   "stream": {
     "source": {"type": "poll", "tool": "hazards_earthquakes", "interval_seconds": 60,
-               "items": "$.events", "id": "$.id", "time": "$.time"},
+               "items": "$.earthquakes", "id": "$.id", "time": "$.time"},
     "key": ["min_magnitude"],
     "key_field": "$.id",
     "modes": ["digest", "events"],
@@ -189,8 +189,9 @@ Everything in this table existed before streaming and is reused.
 
 Built for streaming: the ordered log of the state store (section 4), the stream service
 (`sajha/streams/service.py`), the Kafka connection kind (`sajha/connectors/broker.py`) and its
-source. Still missing: a shipped tool that declares task support, and a way for a registry tool to
-wait without holding a thread (a waiting read holds one; section 5 caps them).
+source, and the watch task handler (`WatchTaskHandler` in `sajha/streams/watches.py`). Still
+missing: a way for a registry tool to wait without holding a thread (a waiting read holds one;
+section 5 caps them).
 
 ---
 
@@ -571,8 +572,8 @@ watches, through the stream tools.
 ## 12. How agents use streams
 
 - **Token budget first.** Results default to the state view or a digest; raw events are an
-  explicit choice. For the model-driven sources the result is sized to fit Ask SAJHA's
-  result limit (`ai.ask.max_result_chars`), and every result is self-describing: as-of time,
+  explicit choice. Every result is capped in bytes (section 5), Ask SAJHA cuts any tool result
+  at its own limit (`ai.ask.max_result_chars`), and every result is self-describing: as-of time,
   window, sequence range, lag, stop reason, gap, expiry.
 - **One-shot.** Most questions need one call: opening a stream returns the current state or
   a digest.
@@ -582,8 +583,8 @@ watches, through the stream tools.
 - **Summarise on the server.** Ask for windows and compare digests; do not scan batches.
 - **Wake me when.** A model should not poll for an hour. It arms a watch and ends its turn.
   The client polls the watch (`get`) or listens for its hint; or the watch starts a workflow,
-  which can call tools, ask Ask SAJHA, wait for a person and deliver its output. Following a
-  watch as an MCP task is planned.
+  which can call tools, ask Ask SAJHA, wait for a person and deliver its output. A 2026-07-28
+  client with the tasks extension can instead follow the watch as an MCP task (section 6).
 - **Ask SAJHA** runs inside its step, call and time limits
   ([Intelligence Layer](Intelligence%20Layer.md)), so it reads state and digests in one call
   and, for a monitoring request, proposes a watch through its existing confirmation for

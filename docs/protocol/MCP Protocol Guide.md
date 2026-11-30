@@ -119,6 +119,11 @@ notifications, then the result. Any tool can report through
 Closing the stream (or the connection, for a JSON call) cancels the call. There is
 no resumption on this path: a dropped stream is a cancelled request.
 
+This is the protocol's streamed response to one call. Realtime feeds offered as tools
+(read with a cursor through bounded tool calls, with `notifications/resources/updated` for
+`sajha://streams/...` only as a hint) are a separate feature:
+[Streaming Tools](../architecture/Streaming%20Tools.md).
+
 ### `subscriptions/listen`
 
 A long-lived POST answered with SSE. The client opts in to `toolsListChanged`,
@@ -413,16 +418,12 @@ built-in authorization server and external identity providers are in the
 ## 8. Testing protocol behaviour
 
 The official conformance suite needs fixture tools, prompts and resources that a
-production server should not expose. They are off by default:
+production server should not expose. They are off by default; start the server with
+`SAJHA_MCP_CONFORMANCE_FIXTURES=true` to run the suite against it.
 
-```bash
-SAJHA_MCP_CONFORMANCE_FIXTURES=true python run_sajha_web.py --host 127.0.0.1 --port 3092
-npx -y @modelcontextprotocol/conformance@0.1.16        server --url http://127.0.0.1:3092/mcp --spec-version 2025-11-25 --suite all
-npx -y @modelcontextprotocol/conformance@0.2.0-alpha.12 server --url http://127.0.0.1:3092/mcp --spec-version 2026-07-28 --suite all
-```
-
-CI runs both on every push (`.github/workflows/mcp-conformance.yml`). The current
-results, the extension and authorization scenarios, and the unit tests
+CI runs the suite for both eras on every push to `develop` and `main`
+(`.github/workflows/mcp-conformance.yml`, which pins the suite versions). The commands to
+run it by hand, the current results, the extension and authorization scenarios, and the unit tests
 (`tests/test_mcp_2025_11_25.py`, `tests/test_mcp_2026_07_28.py`,
 `tests/test_mcp_auth.py`, `tests/test_mcp_apps.py`) are described in the compliance
 reports.

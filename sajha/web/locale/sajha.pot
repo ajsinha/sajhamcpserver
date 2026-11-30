@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: SAJHA MCP Server console VERSION\n"
 "Report-Msgid-Bugs-To: ajsinha@gmail.com\n"
-"POT-Creation-Date: 2026-11-30 15:40-0500\n"
+"POT-Creation-Date: 2026-11-30 16:21-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -15972,13 +15972,8 @@ msgstr ""
 #. help catalog: architecture
 #: sajha/web/help_catalog.py
 msgid ""
-"Planned: public data sources verified for use as tools (licence, key, rate limits), the sources "
-"dropped and why, the tool folder and tools for each, by priority."
-msgstr ""
-
-#. help catalog: architecture
-#: sajha/web/help_catalog.py
-msgid "Planned"
+"Public data sources as tools, each verified for its licence, key and rate limits: the folders and"
+" tools built for each priority, the sources dropped and why."
 msgstr ""
 
 #. help catalog: architecture
@@ -15991,7 +15986,7 @@ msgstr ""
 msgid ""
 "Partly built: a metrics layer compiled to safe SQL through the sources' own guards, with tools to"
 " query, compare, rank, cross-tabulate and explain a change, charts and tool results loaded as "
-"tables; anomalies, forecasts, the catalogue, data quality and dashboards are planned."
+"tables; anomalies, forecasts, the catalogue, data quality and dashboards were descoped."
 msgstr ""
 
 #. help catalog: architecture
@@ -15999,7 +15994,7 @@ msgstr ""
 msgid ""
 "Report definitions published as tools and run as the caller; Markdown, HTML, PDF, Excel, "
 "PowerPoint and Word with classification marking and a provenance appendix; history, compare, "
-"narration under a numbers check. Delivery and scheduling planned."
+"narration under a numbers check. Delivery and scheduling were descoped."
 msgstr ""
 
 #. help catalog: architecture

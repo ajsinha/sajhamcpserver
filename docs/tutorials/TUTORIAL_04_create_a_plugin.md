@@ -79,7 +79,7 @@ Put one JSON tool config per tool in `tools/`. The format is the same as a file 
 
 If the plugin has a `requirements.txt`, loading runs `pip install -r requirements.txt` first.
 
-> Only JSON tool configs are supported in `tools/`. The loader also tries to import loose `.py` files from `tools/`, but in the current build that path calls `register_tool` with the wrong arguments and the tools are not registered. Put Python implementations in an importable module and reference them from a JSON config instead.
+> A `.py` file in `tools/` is loaded too: every concrete `BaseMCPTool` subclass it defines is registered, under the name it gives itself (else its class name, lower-cased). A JSON config pointing at an importable module, as above, is the simpler route.
 
 ### 4. Discover the plugin
 
@@ -96,6 +96,8 @@ curl -s -X POST http://localhost:3002/api/plugins/demo-plugin/load -H "Authoriza
 ```
 
 If validation fails, for example because of a missing `tools/` directory, an unset `config_keys` variable or a checksum mismatch, `enabled` is `false` and `error` explains why.
+
+This plugin is unsigned. With the shipped `plugins.allow_unsigned: true` it loads and raises the warning notice `plugins.unsigned:demo-plugin`; with `false` it is refused. Signing a plugin and trusting its publisher is [Tutorial 49](TUTORIAL_49_signed_plugins.md).
 
 The plugin's tools are now registered like any other tool. They appear in MCP `tools/list` and can be called with `tools/call`, or through `POST /api/tools/execute`.
 

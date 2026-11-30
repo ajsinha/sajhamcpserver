@@ -48,7 +48,7 @@ Prometheus scrape job, alerting rules and a Grafana dashboard for any of the tar
 
 All deployments use the same SAJHA application. The only difference is the storage backend:
 
-```yaml
+```bash
 # Bare metal / Hetzner (local filesystem)
 SAJHA_STORAGE_BACKEND=local
 

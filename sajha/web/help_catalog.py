@@ -209,16 +209,16 @@ CATALOG: List[dict] = [
                'results, sandboxed code, a solver, cited write-ups, reconciliation, and how router and auto '
                'choose them.'),
             _g('Open Data Tools', 'Open Data Tools.md', 'bi-globe2',
-               'Planned: public data sources verified for use as tools (licence, key, rate limits), the sources '
-               'dropped and why, the tool folder and tools for each, by priority.', badge='Planned'),
+               'Public data sources as tools, each verified for its licence, key and rate limits: the folders and '
+               'tools built for each priority, the sources dropped and why.'),
             _g('Business Intelligence', 'Business Intelligence.md', 'bi-bar-chart-line',
                'Partly built: a metrics layer compiled to safe SQL through the sources\' own guards, with tools to '
                'query, compare, rank, cross-tabulate and explain a change, charts and tool results loaded as '
-               'tables; anomalies, forecasts, the catalogue, data quality and dashboards are planned.'),
+               'tables; anomalies, forecasts, the catalogue, data quality and dashboards were descoped.'),
             _g('Reports', 'Reports.md', 'bi-file-earmark-bar-graph',
                'Report definitions published as tools and run as the caller; Markdown, HTML, PDF, Excel, '
                'PowerPoint and Word with classification marking and a provenance appendix; history, compare, '
-               'narration under a numbers check. Delivery and scheduling planned.'),
+               'narration under a numbers check. Delivery and scheduling were descoped.'),
             _g('Policy and Audit', 'Policy and Audit.md', 'bi-shield-check',
                'Declarative rules on every tool call (deny, approval, argument constraints, rate limits, '
                'quotas, PII redaction, injection screening); hash-chained, signed audit; SIEM export.'),

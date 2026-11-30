@@ -13,6 +13,7 @@ All Studio pages are server-rendered under `/studio` (see `sajha/routes/studio_r
 | Page | Path | What it is |
 |------|------|------------|
 | Studio home | `/studio` | Cards for every creator, plus the Python Code Tool Creator itself (lower on the same page) |
+| Describe a tool | `/studio/describe` | A tool proposed from a sentence, tested and deployed through a gate ([Describe a tool](#describe-a-tool)) |
 | REST service tool | `/studio/rest` | REST Tool Creator |
 | Import an API | `/studio/api-import` | API Import: an OpenAPI 3.x / Swagger 2.0 spec or a GraphQL schema to one tool per selected operation (section below) |
 | DB query tool | `/studio/dbquery` | Database Query Tool Creator |
@@ -23,14 +24,15 @@ All Studio pages are server-rendered under `/studio` (see `sajha/routes/studio_r
 | SharePoint | `/studio/sharepoint` | SharePoint Tool Creator |
 | OLAP dataset | `/studio/olap` | OLAP Dataset Creator |
 | LLM tool | `/studio/llm` | LLM Tool Creator: a tool whose work a language model does ([its guide](MCP%20Studio%20LLM%20Tool%20Creator%20Guide.md)); `?edit=<tool>` opens an existing one |
+| Import JSON | `/studio/json` | A tool config pasted or uploaded as JSON; administrators only ([Import JSON](#import-json)) |
 | Planner editor | `/studio/planners` | Planner files: findings, graph, dry run, new versions; administrators only ([Planner Reference](../architecture/Planner%20Reference.md#141-the-planner-editor)) |
 | Examples | `/studio/examples` | `@sajhamcptool` decorator reference and starter code for the Python creator |
 
 How to get there in the UI:
 
-- **Top navigation → MCP Studio** (shown to everyone who may use Studio; see [Permissions](#permissions)). It lists Studio home and the creators the caller's permissions open: the Python, REST, Import an API, DB query and script creators, the PowerBI, PowerBI DAX, LiveLink and OLAP creators, the LLM tool creator and (administrators) the planner editor, and the Composite builder.
-- **Studio sub-navigation**: a row of chips at the top of each Studio page (Home, Describe, Python, REST, Import an API, DB Query, Script, PowerBI, DAX, LiveLink, SharePoint, OLAP, LLM tool, Planners, Composite), again only those the caller may use.
-- **Studio home cards**: one card per creator. The SharePoint creator is not in the top navigation menu; use its card, its sub-navigation chip or the direct URL.
+- **Top navigation → MCP Studio** (shown to everyone who may use Studio; see [Permissions](#permissions)). It lists Studio home and the creators the caller's permissions open: Describe a tool, the Python, REST, Import an API, DB query and script creators, the PowerBI, PowerBI DAX, LiveLink, SharePoint and OLAP creators, the LLM tool creator and (administrators) the planner editor, and the Composite builder.
+- **Studio sub-navigation**: a row of chips at the top of each Studio page (Home, Describe, Python, REST, Import an API, DB Query, Script, PowerBI, DAX, LiveLink, SharePoint, OLAP, LLM tool, Import JSON, Planners, Composite), again only those the caller may use.
+- **Studio home cards**: one card per creator. Import JSON has no card and is not in the top navigation menu; use its sub-navigation chip or the direct URL.
 - The **Dashboard** quick actions also link to `/studio`.
 
 The Composite builder (`/composite/builder`) appears in the Studio menus but is a separate feature; see [Composition Framework](../architecture/Composition%20Framework.md).
@@ -60,6 +62,9 @@ The page buttons post JSON to endpoints under `/admin/studio/` (the `/admin` pre
 | REST, DB query, Script, PowerBI, PowerBI DAX, LiveLink, SharePoint | `<creator>/preview`, `<creator>/deploy` (`rest`, `dbquery`, `script`, `powerbi`, `powerbidax`, `livelink`, `sharepoint`) |
 | OLAP dataset | `olap/deploy`, `olap/delete` (body `{"name": ...}`) |
 | LLM tool | `llm/build`, `llm/check`, `llm/match`, `llm/test`, `llm/deploy` (reads under `/api/studio/llm/`) |
+| Describe a tool | `describe/propose`, `describe/revise`, `describe/test`, `describe/deploy` |
+| Import an API | `api-import/parse`, `api-import/test`, `api-import/deploy`, `api-import/delete` |
+| Import JSON | `json/preview`, `json/deploy` |
 | Planner editor | `planners/check`, `planners/save` (reads under `/api/studio/planners`) |
 | Any tool Studio generated | `delete` (body `{"tool_name": ...}`) |
 
@@ -94,7 +99,7 @@ The generator classes in `sajha.studio` (`ToolCodeGenerator`, `RESTToolGenerator
 
 `[<folder>/]` is the **Folder** field at the top of each creator page: the tool folder the new tool's config is filed in (empty: the root of `config/tools`; the LLM tool creator's default is `llm`, API Import's the import's prefix, Describe a tool's the proposed category when that is a valid folder name). The folder files a tool; it does not change its name, and an edit keeps a tool where it is. A name may exist in one place only, so a creator refuses a name that exists in the root or any folder. When the chosen folder has a domain description (its `domain.txt`), the field shows it, because SAJHA adds that text after the tool's own description when it serves the tool. The rules are in [Architecture](../architecture/Architecture.md#tool-config-files-and-folders).
 
-Tool configs are written through the storage layer (`write_tool_config` in `sajha/core/storage`, which asks the tool file index in `sajha/tools/tool_files.py` for the path). They land at the storage key `config/tools/[<folder>/]<name>.json` in whichever backend is configured: local disk, S3, Azure Blob or GCS. Generated `.py` files, and script files, are always written to the local filesystem of the instance that ran the generator, because Python has to import them from the package. In a multi-instance or cloud-storage deployment, every instance therefore needs those generated modules. See the [Storage Guide](../getting-started/Storage%20Guide.md).
+Tool configs are written through the storage layer (`write_tool_config` in `sajha/core/storage.py`, which asks the tool file index in `sajha/tools/tool_files.py` for the path). They land at the storage key `config/tools/[<folder>/]<name>.json` in whichever backend is configured: local disk, S3, Azure Blob or GCS. Generated `.py` files, and script files, are always written to the local filesystem of the instance that ran the generator, because Python has to import them from the package. In a multi-instance or cloud-storage deployment, every instance therefore needs those generated modules. See the [Storage Guide](../getting-started/Storage%20Guide.md).
 
 ---
 

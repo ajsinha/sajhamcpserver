@@ -14,8 +14,9 @@ SAJHA (साझा, "shared") is a [Model Context Protocol](https://modelcontex
 server: one governed catalog of tools that every MCP client and agent shares, composed
 on demand. The catalog holds the built-in data and utility tools (market data, central
 banks, public statistics, filings, search, analytics, calculators), the tools built in
-MCP Studio or composed from others, LLM tools whose work a model does, and the tools of
-other MCP servers SAJHA proxies, plus reusable prompts. Any MCP client (an AI assistant,
+MCP Studio or composed from others, LLM tools whose work a model does, streaming tools
+that offer realtime feeds, and the tools of other MCP servers SAJHA proxies, plus reusable
+prompts. Any MCP client (an AI assistant,
 an agent framework, a script, a desktop app over stdio) can discover and call them, and
 SAJHA's own intelligence layer can answer a question with them. Several SAJHA servers
 can form a **SAJHA Net** and share tools while each keeps its own data, rules, models
@@ -99,7 +100,7 @@ workers ([Scaling and State](../architecture/Scaling%20and%20State.md)).
 | Reports | Report definitions published as `report_<name>` tools, formats, history and compare, narration with a numbers check; delivery and the Studio Report creator were descoped by the owner (a workflow can run `report_run` on a schedule) | [Reports](../architecture/Reports.md) |
 | Chaining tools | Composite tools, `StepResult`, `ParamLens`, `EntropyGuard` | [Composition Framework](../architecture/Composition%20Framework.md) |
 | Workflows | DAGs of tool, composite and Ask SAJHA steps with branches, loops, waits and approvals; cron, webhook, file and event triggers; durable runs, resume, re-run; the Workflows page; `workflows.*` | [Workflows](../architecture/Workflows.md) |
-| Streaming tools (design, not built) | Realtime feeds as governed tools: a bounded event log per topic, cursor reads, window digests and a state view, watches that complete a task or start a workflow, Kafka and Pulsar as connection kinds; the planned `streams.*` keys and Streams pages | [Streaming Tools](../architecture/Streaming%20Tools.md) |
+| Streaming tools | Realtime feeds as governed tools: a bounded event log per topic, cursor reads, window digests and a state view, watches that complete an MCP task or start a workflow, the `internal`, `poll` and `kafka` sources (Kafka also a Data Connectors kind), the policy `stream` obligation, `streams.*` (a switch for every feature) and the Streams pages; what is still planned | [Streaming Tools](../architecture/Streaming%20Tools.md) |
 | Plugins | Packages of tool configs and classes with a `plugin.json` manifest; publisher signatures, trusted keys and `plugins.allow_unsigned`; the plugin catalog (`/admin/plugins/catalog`) with review and approve | [Tutorial 4](../tutorials/TUTORIAL_04_create_a_plugin.md); signatures and the catalog in the [Security Model](../security/Security%20Model.md) |
 | Caching and circuit breakers | Per-tool `cache_ttl`, the cache statistics, per-provider breakers | [Tutorial 6](../tutorials/TUTORIAL_06_configure_tool_caching.md) |
 | Background execution | Async tool runs delivered to a webhook, Kafka or a file (not the MCP tasks extension) | [Tutorial 7](../tutorials/TUTORIAL_07_submit_async_tool_execution.md); keys in the [Configuration Reference](Configuration%20Reference.md) |

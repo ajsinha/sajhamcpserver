@@ -60,8 +60,8 @@ sudo -u postgres env PGOPTIONS='-c role=sajha' psql -v ON_ERROR_STOP=1 -d sajha 
 ### 3. Application
 
 ```bash
-sudo useradd --system --shell /bin/false --home-dir /opt/sajha --create-home sajha
 sudo git clone https://github.com/ajsinha/sajhamcpserver.git /opt/sajha
+sudo useradd --system --shell /bin/false --home-dir /opt/sajha --no-create-home sajha
 cd /opt/sajha
 sudo python3 -m venv venv
 sudo ./venv/bin/pip install -r requirements.txt

@@ -248,7 +248,23 @@ a vector (the query text is embedded through the gateway); the document is retur
 
 ---
 
-## 4. The tools, by example
+## 4. Message brokers
+
+### Kafka (`kafka`)
+
+Package `confluent-kafka` (and `fastavro` for Avro values through a Schema Registry). Options:
+`bootstrap_servers` (required), `security_protocol` (`PLAINTEXT`, `SSL`, `SASL_SSL`,
+`SASL_PLAINTEXT`), `sasl_mechanism` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`), `sasl_username`,
+`client_id`, `schema_registry_url`, `schema_registry_user`. Secrets: `sasl_password`,
+`schema_registry_password`. Topics are allowlisted by `allow.topics` (globs; nothing is offered until
+one is named). `masking` names event fields by glob or dotted path. Grant the principal read access to
+the allowed topics; SAJHA assigns partitions by hand, uses a throwaway group id and never commits. Tools: `<id>__list_topics`, `<id>__describe_topic` and the streaming tool
+`<id>__stream`, which needs streams on with `streams.sources.kafka.enabled`. The record and the stream
+contract are in [Data Connectors](../../architecture/Data%20Connectors.md#91-message-brokers-kind-kafka)
+and [Streaming Tools](../../architecture/Streaming%20Tools.md) section 8;
+[Tutorial 55](../../tutorials/TUTORIAL_55_streaming_tools.md) walks through one.
+
+## 5. The tools, by example
 
 ```text
 shop__list_tables      {"pattern": "order"}
@@ -264,7 +280,7 @@ What each returns, the limits that apply and the errors it can give are in
 
 ---
 
-## 5. Troubleshooting
+## 6. Troubleshooting
 
 | Symptom | Cause |
 |---|---|

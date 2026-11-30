@@ -342,9 +342,8 @@ parts of L1, L6, L7 and L11 to L14 that were not built stay on the [Roadmap](Roa
 **Status: in progress; 8.16.0 and 8.17.0 shipped phases 17.0 to 17.3 in the scope the table states; the rest is open.** Owner decision, 2026-11-30: build the design in
 [Streaming Tools](Streaming%20Tools.md) (Roadmap L61). The phases are ordered so that the parts no
 other streaming MCP server offers come first: governance over a vendor's own server, then a
-non-mutating Kafka read with a returned cursor, then current state and digests, then watches. The
-design note calls these phases S.0 to S.4. The wave may ship as two releases, the first after phase
-17.2; each release ends with the combined gate of section 9, a drill and a tag. Everything lands
+non-mutating Kafka read with a returned cursor, then current state and digests, then watches. It
+shipped as 8.16.0 and 8.17.0 so far; each release ends with the combined gate of section 9, a drill and a tag. Everything lands
 behind `streams.enabled` (off by default) and its per-feature switches, so nothing half-built is on.
 
 **Decisions that shape it.** The event log is on the `memory` and `redis` state backends only: no
@@ -356,8 +355,8 @@ The console manages topics, subscriptions, watches and the switches.
 | Phase | Streams, in parallel | Depends on | Status |
 |---|---|---|---|
 | 17.0 | A a tested recipe, policy pack and tutorial for proxying streaming vendors' MCP servers through Federation (redaction, approval for tools that are not read-only, audit, quotas) ‖ B the design reviewed against the code once more, glossary terms, the settings module and the "off with a reason" behaviour | wave 16 | done: B in 8.16.0, A (the vendor-server recipe) in 8.17.0 |
-| 17.1 | A state-store log operations on `memory` and `redis`, TTLs on everything ‖ B the streams package: model, signed cursor, service, source lease, the source base class and its registry keyed by kind, the internal and poll sources registered through it ‖ C one generic streaming tool class loaded by the tools registry from config files, and the shared tools as ordinary tool configs (read, close, list, list sources, describe), start positions, stop reasons, byte budgets, pipeline exemptions, lint ‖ D the `kafka` connection kind in Data Connectors: peek reads, registry decoding, masking per event; the first streaming tools | 17.0 | done (8.16.0; Schema Registry decoding of Avro and JSON Schema in 8.17.0) |
-| 17.2 | A materialized topics, the state view, digests, filters ‖ B the policy `stream` obligation, lifetime approval, read-time re-check, audit records and the transcript digest ‖ C metrics, spans, notices; the Streams console pages (overview, topics, subscriptions, settings) and the broker kinds on the Data Connectors page ‖ D long-poll with its caps on every transport; the benchmark | 17.1 | done (8.16.0), the policy `stream` obligation in 8.17.0; open: the benchmark. Lifetime approval holds by construction (approval is asked at open; reads run the shared read tool) |
+| 17.1 | A state-store log operations on `memory` and `redis`, TTLs on everything ‖ B the streams package: model, signed cursor, service, source lease, the source base class and its registry keyed by kind, the internal and poll sources registered through it ‖ C one generic streaming tool class loaded by the tools registry from config files, and the shared tools as ordinary tool configs (read, close, list, list sources, describe), start positions, stop reasons, byte budgets, pipeline exemptions, lint ‖ D the `kafka` connection kind in Data Connectors: peek reads, registry decoding, masking per event; the first streaming tools | 17.0 | done (8.16.0; Schema Registry decoding of Avro and JSON Schema in 8.17.0); the stream rules are checked when a config loads (`validate_block`), not yet by `sajha.quality lint` |
+| 17.2 | A materialized topics, the state view, digests, filters ‖ B the policy `stream` obligation, lifetime approval, read-time re-check, audit records and the transcript digest ‖ C metrics, spans, notices; the Streams console pages (overview, topics, subscriptions, settings) and the broker kinds on the Data Connectors page ‖ D long-poll with its caps on every transport; the benchmark | 17.1 | done (8.16.0), the policy `stream` obligation in 8.17.0; open: the benchmark, stream-specific metric families and the `streams.lag` notice. Lifetime approval holds by construction (approval is asked at open; reads run the shared read tool) |
 | 17.3 | A stream and watch resources, hints on both eras ‖ B watches, their conditions, the task that follows a watch record, the Watches page ‖ C workflow hand-off, the polled market feed ‖ D client SDK helpers and the CLI | 17.2 | B and C done (8.16.0): watches with event and digest conditions, the Watches page, workflow hand-off, hints on the change bus; the watch as an MCP task in 8.17.0; open: readable stream and watch resources, the polled market feed, SDK helpers and the CLI |
 | 17.4 | A SQL over a window, with its security review ‖ B the `pulsar` connection kind, Protobuf decoding ‖ C the federated resource source and the connector change feed ‖ D Ask SAJHA defaults, a planner example, evals; the documentation pass; stretch: a no-code path (a Studio creator or a Describe draft that writes a streaming tool config) | 17.3 | planned |
 | 17.5 | Combined gate, release, drill | 17.4 | planned |
@@ -367,13 +366,9 @@ The console manages topics, subscriptions, watches and the switches.
 - The owning guide is as-built for what the phase shipped: its "design, not built" banner is
   narrowed to what is still unbuilt, its keys are in the Configuration Reference, its pages in
   Architecture section 10 with `PAGE_HELP` entries, its routes in the API Reference.
-- **The tutorial and the help are verified against the built feature.** A draft tutorial exists for
-  phases 17.1 to 17.3 (enable streams with Redis, add a Kafka connection, enable a topic, open a
-  stream and read with cursors through a reconnect, arm a watch that starts a workflow, follow it in
-  the console and the audit, switch features off). It enters `docs/tutorials/` under the next free
-  number, with its help card, only in the phase that makes every one of its steps runnable, after
-  each step has been run as written. The help card of the guide loses its "Planned" badge when the
-  last phase ships.
+- **The tutorial and the help are verified against the built feature.** The tutorial for phases
+  17.1 to 17.3, [Tutorial 55](../tutorials/TUTORIAL_55_streaming_tools.md), entered with 8.16.0
+  after each step was run as written; a later phase that changes a step re-runs it.
 - Every feature switch is tested on and off, and the "off with a reason" behaviour on the
   `database` backend is tested.
 
@@ -461,7 +456,7 @@ the System Notices design, and every open Roadmap item appears exactly once in t
 | SAJHA Net new-code items 1–13 ([SAJHA Net design note, "new code this design needs"](../archive/SAJHA%20Net%20Design%20Note.md)) | 1, 3, 4, 7, 10, 11: wave 1; 2, 5, 6, 9, 12, 13: wave 4; 8: wave 5 |
 | Roadmap Now (N2–N5) | wave 1 |
 | Roadmap Next (X2–X17) | X4, X17: wave 1; X7 (closed), X8, X9: wave 2; X2, X15: wave 3; X5, X6: wave 5; X3: wave 7; the rest of X7 and X9, and X12: wave 9; X11, X13, X14: wave 10; X8, X10: wave 11; X16: dropped |
-| Roadmap Later (L1–L60) | L16 (SAJHA Net): waves 4–5, finished in wave 12; L17: wave 6; L18: wave 7; L21–L59: wave 8 (L32–L39: wave 16); L60: wave 14; L2–L4, L20: wave 9; L1, L10: wave 10; L5–L7, L9, L11, L12: wave 11; L14, L15, L19: wave 12; L13: not placed |
+| Roadmap Later (L1–L64) | L16 (SAJHA Net): waves 4–5, finished in wave 12; L17: wave 6; L18: wave 7; L21–L59: wave 8 (L32–L39: wave 16); L60: wave 14; L2–L4, L20: wave 9; L1, L10: wave 10; L5–L7, L9, L11, L12: wave 11; L14, L15, L19: wave 12; L61: wave 17; L13 and L62–L64 (streaming follow-ups): not placed |
 | System Notices | wave 1 (service, console, first sources); its later sources with the waves that add them (LLM tools: 2; SAJHA Net: 4) |
 
 ---

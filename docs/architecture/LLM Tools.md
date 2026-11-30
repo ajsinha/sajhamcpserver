@@ -84,12 +84,12 @@ hosted products expose a single "ask" or "agent" endpoint. This note makes no cl
 any specific product; the comparison page (`sajha/web/competitive.py`) is where such a
 claim would go, with a source, once checked.
 
-**What SAJHA already has.** The intelligence layer ([Intelligence Layer](Intelligence%20Layer.md))
-has a model gateway with aliases, fallback, budgets, cache and policy; four planners;
+**What SAJHA had before this design.** The intelligence layer ([Intelligence Layer](Intelligence%20Layer.md))
+had a model gateway with aliases, fallback, budgets, cache and policy; a few hand-written planners;
 semantic tool shortlisting; conversation memory; document search; and the `sajha_ask` tool
-(`sajha/ai/ask_tool.py`, off by default through `ai.ask.mcp_tool_enabled`). The gap is that
-`sajha_ask` is hand-coded, runs as a fixed identity, has no memory over MCP and is the only
-one of its kind.
+(off by default through `ai.ask.mcp_tool_enabled`). The gap was that `sajha_ask` was hand-coded,
+ran as a fixed identity, had no memory over MCP and was the only one of its kind; section 18
+moved it onto the LLM tool type.
 
 **The cost of the idea.** When an MCP client with its own model calls an LLM tool, two models
 run in sequence. That costs latency and money, and the two can disagree. Section 12 answers

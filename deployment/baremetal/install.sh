@@ -36,7 +36,9 @@ $PKG_INSTALL python3 python3-venv python3-pip postgresql nginx certbot python3-c
 
 # ── 2. Create user ──
 echo "→ Creating sajha user..."
-useradd --system --shell /bin/false --home-dir /opt/sajha --create-home sajha 2>/dev/null || true
+# --no-create-home: git clone below needs /opt/sajha absent or empty (a created home gets /etc/skel files);
+# the directory is chowned to sajha in step 7
+useradd --system --shell /bin/false --home-dir /opt/sajha --no-create-home sajha 2>/dev/null || true
 
 # ── 3. Clone/copy application ──
 echo "→ Installing SAJHA..."

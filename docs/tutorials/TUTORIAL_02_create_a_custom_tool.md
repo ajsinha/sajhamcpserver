@@ -78,7 +78,7 @@ Create `config/tools/text_word_count.json`. Tool configs sit in `config/tools/` 
 With the local storage backend, the tools registry polls `config/tools/` every few seconds. Within about five seconds the server log shows:
 
 ```
-New tool configuration detected: text_word_count.json
+Tool configuration detected: text_word_count.json
 Loaded custom tool: text_word_count
 ```
 

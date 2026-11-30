@@ -279,6 +279,11 @@ a repeated request returns the first run instead of starting another.
 Every trigger may carry `input` (merged under what the trigger supplies) and `enabled`.
 A disabled workflow fires no triggers; it can still be run by hand.
 
+A stream watch can also start a run when it fires; this needs no trigger in the definition. The run
+has trigger type `event`, the watch id as its trigger id, `trigger_detail: {stream_watch, fire}`, the
+watch's owner as `started_by` and the idempotency key `stream-watch:<watch>:<fire>`; the switch is
+`streams.watches.workflow_handoff` ([Streaming Tools](Streaming%20Tools.md#6-watches)).
+
 **Cron.** `minute hour day-of-month month day-of-week`, with `*`, ranges, steps, lists and
 month and weekday names, plus `@hourly`, `@daily`, `@weekly`, `@monthly`, `@yearly`.
 When both day fields are restricted, either matching fires (classic cron). Times are
