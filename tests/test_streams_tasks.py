@@ -43,6 +43,8 @@ def rpc(c, h, method, params):
         hdrs['Mcp-Name'] = params['name']
     elif method.startswith('tasks/'):
         hdrs['Mcp-Name'] = params['taskId']
+    elif method == 'resources/read':
+        hdrs['Mcp-Name'] = params['uri']
     body = c.post('/mcp', json={'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params}, headers=hdrs).json()
     assert 'result' in body, body
     return body['result']
@@ -91,3 +93,28 @@ def test_cancelling_the_task_deletes_the_watch(app):
     assert _get(c, h, tid)['status'] == 'cancelled'
     from sajha.streams.watches import get_watch_service
     assert [w for w in get_watch_service().admin_list() if w['state'] == 'armed'] == []
+
+
+def test_stream_and_watch_resources(app):
+    c, h = app
+    opened = rpc(c, h, 'tools/call', {'name': 'sajha_events_stream', 'arguments': {'mode': 'events'}})
+    out = opened.get('structuredContent') or __import__('json').loads(opened['content'][0]['text'])
+    sid = out['stream_id']
+    listed = {r['uri'] for r in rpc(c, h, 'resources/list', {})['resources']}
+    assert f'sajha://streams/subscriptions/{sid}' in listed
+    sub = rpc(c, h, 'resources/read', {'uri': f'sajha://streams/subscriptions/{sid}'})
+    import json
+    body = json.loads(sub['contents'][0]['text'])
+    assert body['stream_id'] == sid and body['tool'] == 'sajha_events_stream' and sub['ttlMs'] == 0
+    topic = out['topic']
+    tr = rpc(c, h, 'resources/read', {'uri': f'sajha://streams/topics/{topic}'})
+    assert sid in json.loads(tr['contents'][0]['text'])['your_subscriptions']
+    templates = {t['uriTemplate'] for t in rpc(c, h, 'resources/templates/list', {})['resourceTemplates']}
+    assert 'sajha://streams/watches/{watch_id}' in templates
+    # another caller's subscription is "not found"
+    params = {'uri': 'sajha://streams/subscriptions/st_nope', '_meta': dict(META)}
+    hdrs = dict(h, **{'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'resources/read',
+                      'Mcp-Name': params['uri'], 'Accept': 'application/json, text/event-stream'})
+    err = c.post('/mcp', json={'jsonrpc': '2.0', 'id': 1, 'method': 'resources/read', 'params': params},
+                 headers=hdrs).json()
+    assert err['error']['code'] == -32602          # resource not found on 2026-07-28 (SEP-2164)

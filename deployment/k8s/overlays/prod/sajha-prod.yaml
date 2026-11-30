@@ -7,7 +7,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
 spec:
   podSelector:
@@ -82,7 +82,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
 spec:
   podSelector:
@@ -112,7 +112,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
 spec:
   minAvailable: 1
@@ -129,7 +129,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
     app.kubernetes.io/component: redis
 spec:
@@ -149,7 +149,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
 spec:
   revisionHistoryLimit: 5
@@ -170,7 +170,7 @@ spec:
         app.kubernetes.io/instance: sajha
         app.kubernetes.io/component: server
       annotations:
-        checksum/config: dced273c95eea81866a8e66c0854c540ac53525c9682123d78226beb636ee3b3
+        checksum/config: 13b90bc53feb267272f0e573feaef835ed1b6d88bbb058f9f7ac18994d3ff375
     spec:
       serviceAccountName: sajha
       automountServiceAccountToken: false
@@ -186,7 +186,7 @@ spec:
           type: RuntimeDefault
       initContainers:
       - name: seed
-        image: ghcr.io/ajsinha/sajhamcpserver:8.17.1
+        image: ghcr.io/ajsinha/sajhamcpserver:8.18.0
         imagePullPolicy: IfNotPresent
         command:
         - python
@@ -220,7 +220,7 @@ spec:
           mountPath: /seed/impl
       containers:
       - name: sajha
-        image: ghcr.io/ajsinha/sajhamcpserver:8.17.1
+        image: ghcr.io/ajsinha/sajhamcpserver:8.18.0
         imagePullPolicy: IfNotPresent
         args:
         - --host
@@ -399,7 +399,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
 spec:
   scaleTargetRef:
@@ -426,7 +426,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
     app.kubernetes.io/component: redis
 spec:
@@ -514,7 +514,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: 16m
@@ -545,7 +545,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.17.1
+    app.kubernetes.io/version: 8.18.0
     app.kubernetes.io/part-of: sajha
   annotations:
     nginx.ingress.kubernetes.io/proxy-body-size: 16m

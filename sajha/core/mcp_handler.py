@@ -818,6 +818,13 @@ class MCPHandler:
         from sajha.core import data_resources
         resources.extend(data_resources.list_resources(session))
 
+        # The caller's own stream subscriptions and watches (streams.enabled; sajha/streams/resources.py)
+        try:
+            from sajha.streams import resources as stream_resources
+            resources.extend(stream_resources.listing(session))
+        except Exception as e:
+            self.logger.debug(f'stream resources: {e}')
+
         # Pagination support
         cursor = params.get('cursor')
         page_size = 50
@@ -900,6 +907,19 @@ class MCPHandler:
                 }]
             }
 
+        if uri.startswith('sajha://streams/'):
+            # streaming tools' subscriptions, watches and topics (sajha/streams/resources.py): the owner's
+            # own, or a topic's status for a caller who may use its tool; "not found" otherwise
+            from sajha.streams import resources as stream_resources
+            try:
+                result = stream_resources.read(uri, session, bool((session or {}).get('is_admin')),
+                                               lambda name: self.can_see_tool(session, name))
+            except Exception as e:
+                raise MCPError(self.INTERNAL_ERROR, f'Error reading resource: {e}')
+            if result is not None:
+                return result
+            raise MCPError(-32002, 'Resource not found', {'uri': uri})
+
         if uri.startswith('sajha://data/'):
             # path-traversal guard and the anonymous allowlist live in data_resources;
             # a file this caller may not read is "not found", like a missing one
@@ -947,7 +967,15 @@ class MCPHandler:
                     'name': 'Data File',
                     'description': 'Read a data file from the server data directory',
                 },
-            ])
+            ] + self._stream_templates())
+
+    @staticmethod
+    def _stream_templates() -> List[Dict]:
+        try:
+            from sajha.streams import gate, resources as stream_resources
+            return list(stream_resources.TEMPLATES) if gate.is_on() else []
+        except Exception:
+            return []
 
     def _handle_resources_subscribe(self, params: Dict, session: Optional[Dict] = None) -> Dict:
         """

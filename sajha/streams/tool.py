@@ -64,6 +64,17 @@ def validate_block(name: str, config: Dict[str, Any]) -> List[str]:
             out.append(f'stream.source: {e}')
     from sajha.streams.digest import validate as _vd
     out.extend(_vd((block.get('digest') or {}).get('fields')))
+    conf = block.get('conflate')
+    if conf is not None:
+        if not isinstance(conf, dict) or not conf.get('key') or not isinstance(conf.get('interval_ms'), int) \
+                or conf['interval_ms'] <= 0:
+            out.append('stream.conflate must be {key: "$.path", interval_ms: <positive whole number>}')
+        else:
+            try:
+                from sajha.streams import paths as _paths
+                _paths.parse(conf['key'])
+            except ValueError as e:
+                out.append(f'stream.conflate.key: {e}')
     modes = block.get('modes')
     if modes is not None and (not isinstance(modes, list) or any(m not in ('state', 'digest', 'events') for m in modes)):
         out.append('stream.modes must be a list of state, digest, events')

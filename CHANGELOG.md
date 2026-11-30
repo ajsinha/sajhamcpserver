@@ -2,6 +2,29 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
+## v8.18.0 (November 2026) — streaming tools: resources, metrics, lint, conflation
+
+### Added
+
+- **Streams as MCP resources** (`sajha/streams/resources.py`): `sajha://streams/subscriptions/<id>` and
+  `sajha://streams/watches/<id>` for their owner (or an administrator), `sajha://streams/topics/<topic>`
+  (status only, never event data) for anyone who may call the topic's tool; never cached; the caller's own
+  subscriptions and watches in `resources/list`, three templates in `resources/templates/list`. Stream hints
+  now point at something a client can read.
+- **Stream metrics** (`sajha_stream_*`: events, conflated events, results by mode and stop reason, gaps,
+  waits, watch fires, source errors, subscriptions, topics, sources per worker), labelled by streaming tool,
+  never by topic or user.
+- **The `streams.lag:<topic>` notice**: raised while a reader is past 80% of the topic's retention behind
+  the head, cleared when none is.
+- **Lint rules** `stream-config` (every problem with a streaming tool config the loader refused) and
+  `stream-held` (a config the settings hold back, and why).
+- **Conflation** (`stream.conflate: {key, interval_ms}`): the latest event per key per interval.
+
+### Fixed
+
+- The Kafka source's first tail and a watch's digest window used the configured default retention instead
+  of the streaming tool's own `stream.retention`.
+
 ## v8.17.1 (November 2026) — documentation review
 
 ### Documentation

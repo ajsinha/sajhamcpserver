@@ -268,10 +268,40 @@ def lint_registry(registry: Any, tool_glob: str = '', suite: Any = None) -> List
         if tool_glob and not any(fnmatch.fnmatchcase(name, g.strip()) for g in tool_glob.split(',') if g.strip()):
             continue
         findings.extend(_lint_llm(name, cfg, registry, None))
+    # streaming tools (a "stream" block): stream-config for a config the loader refused, stream-held for
+    # one the streams.* settings hold back (docs/architecture/Streaming Tools.md §3)
+    findings.extend(_lint_streams(registry, tools, tool_glob))
     # planner files (config/planners): rules P001-P071 (docs/architecture/Planner Reference.md §12)
     if not tool_glob or any(fnmatch.fnmatchcase('planner:x', g.strip()) for g in tool_glob.split(',')):
         findings.extend(_lint_planners())
     return findings
+
+
+def _lint_streams(registry: Any, tools: Dict[str, Any], tool_glob: str) -> List[Finding]:
+    """``stream-config`` (error): a streaming tool config the loader refused, with every problem
+    (``validate_block``: bounds, readOnlyHint, no cache_ttl, a known source kind, digest fields, modes).
+    ``stream-held`` (info): a streaming tool config held back by the ``streams.*`` settings, and why."""
+    def wanted(name: str) -> bool:
+        return not tool_glob or any(fnmatch.fnmatchcase(name, g.strip()) for g in tool_glob.split(',') if g.strip())
+    out: List[Finding] = []
+    for name, cfg in sorted((getattr(registry, 'tool_configs', {}) or {}).items()):
+        if name in tools or not wanted(name) or not isinstance(cfg, dict):
+            continue
+        block = cfg.get('stream')
+        if not isinstance(block, dict) or block.get('shared'):
+            continue
+        try:
+            from sajha.streams.tool import validate_block
+            problems = validate_block(name, cfg)
+        except Exception as e:
+            problems = [f'the stream block could not be checked: {e}']
+        for p in problems or [str((getattr(registry, 'tool_errors', {}) or {}).get(name) or 'not loaded')]:
+            out.append(Finding(name, 'error', 'stream-config', p, 'stream'))
+    held = registry.get_stream_held() if hasattr(registry, 'get_stream_held') else {}
+    for name, why in sorted(held.items()):
+        if wanted(name):
+            out.append(Finding(name, 'info', 'stream-held', f'not offered: {why}', 'stream'))
+    return out
 
 
 def _lint_description_length(name: str, tool: Any) -> List[Finding]:

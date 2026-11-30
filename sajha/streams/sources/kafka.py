@@ -111,7 +111,9 @@ class KafkaSource(StreamSource):
     def _tail(self) -> int:
         try:
             from sajha.streams import topics
-            return max(1, min(TAIL_LIMIT, topics.retention(self.topic.base)['max_events']))
+            tool = getattr(self, 'registry', None).get_tool(self.topic.tool) if getattr(self, 'registry', None) else None
+            block = ((getattr(tool, 'config', None) or {}).get('stream') or {}) if tool else {}
+            return max(1, min(TAIL_LIMIT, topics.retention(self.topic.base, block)['max_events']))
         except Exception:
             return 100
 

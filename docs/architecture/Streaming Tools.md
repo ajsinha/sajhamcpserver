@@ -1,14 +1,14 @@
 # SAJHA MCP Server — Streaming Tools
 
-> **Status: built in 8.16.0 and 8.17.0.** The event log on `memory` and `redis`, cursor reads,
-> the state view, window digests, watches with workflow hand-off (and as MCP tasks), the
-> `internal`, `poll` and `kafka` sources with Schema Registry decoding, Kafka as a Data Connectors
-> kind, the policy `stream` obligation, the recipe for proxying streaming vendors' MCP servers, a
-> switch for every feature and the Streams console pages are built. Still to build, in the later
-> phases of the streaming wave of the
-> [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools): conflation, readable
-> stream and watch resources, SDK and CLI helpers, SQL over a window (section 9), Pulsar, Protobuf
-> decoding, the federated source and the benchmark. Each
+> **Status: built in 8.16.0 to 8.18.0.** The event log on `memory` and `redis`, cursor reads,
+> the state view, window digests, conflation, watches with workflow hand-off (and as MCP tasks),
+> readable stream and watch resources, the `internal`, `poll` and `kafka` sources with Schema
+> Registry decoding, Kafka as a Data Connectors kind, the policy `stream` obligation, stream
+> metrics, notices and lint, the recipe for proxying streaming vendors' MCP servers, a switch for
+> every feature and the Streams console pages are built. Still to build, in the later phases of the
+> streaming wave of the
+> [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools): SDK and CLI helpers,
+> SQL over a window (section 9), Pulsar, Protobuf decoding, the federated source and the benchmark. Each
 > section says which parts are planned. Streams across SAJHA Net are a separate design
 > (section 15). Keys are in the
 > [Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools), routes
@@ -204,7 +204,11 @@ or a dotted `implementation`, and that kind's settings), `key` (the arguments th
 topic), `key_field` (the event field the state view is keyed by), `event_schema`, `conflate`,
 `modes`, `retention`, `read` limits, `digest` fields and `ttl`, plus `topic` (the base name an
 administrator manages; a template over the key arguments such as `"orders/{topic}"`) and `mask`
-(field paths replaced before storage). `conflate` is planned.
+(field paths replaced before storage). `conflate: {key, interval_ms}` keeps only the latest event per
+key per interval (Glossary, Conflation): the first event for a key in an interval is stored at once,
+later ones replace each other in a pending slot that is stored when the interval ends, on the
+source's own thread; events without the key pass through; `sajha_stream_events_conflated_total`
+counts what was dropped.
 
 Rules:
 
@@ -377,9 +381,16 @@ correct.
 
 New events publish a `resources/updated` for the topic's URI (`sajha://streams/topics/<topic>`)
 on the change bus, at most once per `streams.hints.min_interval_ms` per topic; a fire publishes
-one for the watch's (`sajha://streams/watches/<id>`). Reading those URIs as MCP resources (a
-subscription's digest, a watch's state) is planned; today a client that receives a hint calls
-`sajha_stream_read` or `sajha_stream_watch {action: get}`. The change bus then reaches listen streams, session streams
+one for the watch's (`sajha://streams/watches/<id>`).
+
+These are MCP resources (`sajha/streams/resources.py`), never cached (`ttlMs: 0`, private), and
+"not found" for anyone who may not see them: `sajha://streams/subscriptions/<stream_id>` (the
+owner's subscription: tool, topic, mode, cursor position, head, lag, counts, expiry; owner or
+administrator), `sajha://streams/watches/<id>` (state, condition, fires, recent fires; owner or
+administrator) and `sajha://streams/topics/<topic>` (retained events, head, last event, whether a
+source runs, the caller's own subscriptions; anyone who may call the topic's streaming tool; never
+event data). `resources/list` lists the caller's own open subscriptions and armed watches, and
+`resources/templates/list` the three templates. Data still comes only from `sajha_stream_read`. The change bus then reaches listen streams, session streams
 and workflow event triggers on every worker. Hints are coalesced and may be late: no test of
 correctness relies on one.
 
@@ -432,8 +443,9 @@ Reads are tool calls, so the existing choke point applies. The additions:
 | Replay store | Counts and ranges only, never payloads (`_replay_result` in `sajha/tools/base_mcp_tool.py`) |
 | Logs | Event payloads are never logged |
 | Circuit breaker | A failing source is reported in results (`source: {ok: false, error}`, and `stop_reason: source_error` when nothing else came); reads of retained data still work. A poll source's wrapped tool keeps its own breaker. A bad cursor is the caller's error |
-| Notices | `streams.source_down:<topic>` (a source failing for a minute; cleared when it recovers) and the two "off with a reason" notices of section 4; `streams.lag:<topic>` is planned |
-| Observability | Every open and read is a tool call, so it gets the `sajha_tool_*` metrics, a span and a usage-ledger row like any tool; stream-specific metric families are planned |
+| Notices | `streams.source_down:<topic>` (a source failing for a minute; cleared when it recovers), `streams.lag:<topic>` (a reader past 80% of the topic's retention behind its head; cleared when none is) and the two "off with a reason" notices of section 4 ([System Notices](System%20Notices.md)) |
+| Observability | Every open and read is a tool call, so it gets the `sajha_tool_*` metrics, a span and a usage-ledger row like any tool; the `sajha_stream_*` families ([Observability](Observability.md); `sajha/streams/metrics.py`) count events, conflation, results by mode and stop reason, gaps, waits, watch fires and source errors, labelled by streaming tool, never by topic or user |
+| Lint | `stream-config` reports every problem with a streaming tool config the loader refused, and `stream-held` a config the settings hold back ([Tool Quality](Tool%20Quality.md)) |
 | SAJHA Net | Streaming and shared stream tools are never offered into a net, and a stream call forwarded from another instance is refused (section 15) |
 
 ---

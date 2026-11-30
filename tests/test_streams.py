@@ -605,3 +605,48 @@ def test_policy_stream_obligation_is_enforced(env, policy_engine):
     assert len(r['events']) <= 2
     with pytest.raises(StreamError, match='at least 30 seconds'):
         svc.read({'stream_id': res['stream_id'], 'cursor': res['cursor'], 'mode': 'digest', 'window_seconds': 5})
+
+
+def test_stream_metrics_and_lag_notice(env, monkeypatch):
+    from sajha.streams import metrics as M
+    svc, tool, store = env
+    before = M.EVENTS.value((tool.name,))
+    res = tool.execute({'region': 'r', 'mode': 'events', 'start': 'earliest', 'max_events': 1})
+    assert M.EVENTS.value((tool.name,)) >= before + 2
+    assert M.READS.value((tool.name, 'events', 'max_events')) >= 1
+    raised = []
+    from sajha import notices
+    monkeypatch.setattr(notices, 'raise_notice', lambda nid, **kw: raised.append(nid))
+    monkeypatch.setattr(notices, 'clear_notice', lambda nid, **kw: None)
+    run = next(iter(svc._running.values()))
+    FeedTool.items = [{'id': f'z{i}', 'mag': 1, 'place': 'p', 't': i} for i in range(45)]    # retention 50
+    run.source.poll()
+    svc._gauges_and_lag(svc.active_topics())
+    assert any(n.startswith('streams.lag:') for n in raised)
+    assert M.SUBSCRIPTIONS.samples()[0][2] >= 1
+
+
+def test_conflation_keeps_the_latest_per_key_per_interval(env, monkeypatch):
+    from sajha.streams import service as service_mod
+    svc, tool, store = env
+    t = StreamingTool(stream_config('ticks_stream', stream={
+        'source': {'implementation': 'tests.test_streams.CounterSource'}, 'key': [], 'key_field': None,
+        'modes': ['events'],
+        'conflate': {'key': '$.sym', 'interval_ms': 1000}}))
+    with pytest.raises(ValueError, match='conflate'):
+        StreamingTool(stream_config('bad', stream={'conflate': {'key': '$.sym'}}))
+    svc.registry.tools[t.name] = t
+    clock = [1000.0]
+    monkeypatch.setattr(service_mod, '_now', lambda: clock[0])
+    topic = service_mod.Topic('ticks_stream', 'ticks_stream', 'ticks_stream', {})
+    svc.emit(topic, [{'data': {'sym': 'A', 'px': 1}}])                  # first in the interval: at once
+    svc.emit(topic, [{'data': {'sym': 'A', 'px': 2}}, {'data': {'sym': 'A', 'px': 3}},
+                     {'data': {'sym': 'B', 'px': 9}}, {'data': {'nosym': True}}])
+    got = [e['data'] for _, _, e in store.log_read('stream:log:ticks_stream', 0, 50)]
+    assert got == [{'sym': 'A', 'px': 1}, {'sym': 'B', 'px': 9}, {'nosym': True}]
+    svc.flush_conflated(topic)                                           # interval not over: nothing
+    assert len(store.log_read('stream:log:ticks_stream', 0, 50)) == 3
+    clock[0] += 1.5
+    svc.flush_conflated(topic)
+    got = [e['data'] for _, _, e in store.log_read('stream:log:ticks_stream', 0, 50)]
+    assert got[-1] == {'sym': 'A', 'px': 3}                              # the latest of the interval

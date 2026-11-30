@@ -127,3 +127,23 @@ def test_streams_off_starts_no_service_thread():
     )
     res = subprocess.run([sys.executable, '-c', code], cwd=str(REPO), capture_output=True, text=True, timeout=300)
     assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-3000:]
+
+
+def test_lint_reports_refused_and_held_stream_configs(reg, monkeypatch):
+    cls, base = reg
+    from sajha.quality.lint import lint_registry
+    monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'true')
+    cfg = json.loads((base / 'hazards' / 'hazards_earthquakes_stream.json').read_text())
+    cfg['name'] = 'hazards_bad_stream'
+    cfg['annotations'] = {}
+    cfg['stream'].pop('retention')
+    (base / 'hazards' / 'hazards_bad_stream.json').write_text(json.dumps(cfg))
+    r = cls()
+    found = {(f.tool, f.rule) for f in lint_registry(r, 'hazards_*')}
+    assert ('hazards_bad_stream', 'stream-config') in found
+    msgs = [f.message for f in lint_registry(r, 'hazards_bad_stream') if f.rule == 'stream-config']
+    assert any('readOnlyHint' in m for m in msgs) and any('retention' in m for m in msgs)
+    monkeypatch.setenv('SAJHA_STREAMS_SOURCES_POLL_ENABLED', 'false')
+    r.refresh_stream_gate()
+    held = [f for f in lint_registry(r, 'hazards_earthquakes_stream') if f.rule == 'stream-held']
+    assert held and 'sources.poll' in held[0].message

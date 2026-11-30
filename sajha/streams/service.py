@@ -33,6 +33,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 from sajha.streams import cursor as cursors
 from sajha.streams import digest as digests
 from sajha.streams import gate, paths, settings, topics
+from sajha.streams import metrics as M
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +140,7 @@ class StreamService:
         self._stop = threading.Event()
         self._unsubs: List[Callable[[], None]] = []
         self._state_count: Dict[str, Tuple[float, int]] = {}
+        self._conflation: Dict[str, Dict[str, Any]] = {}
         self.event_listeners: List[Callable[[Topic, List[Dict[str, Any]]], None]] = []
         #: more topics to keep running (watches): callables returning Topics
         self.active_hooks: List[Callable[[], List[Topic]]] = []
@@ -304,10 +306,13 @@ class StreamService:
         while not run.stop.is_set() and not self._stop.is_set():
             try:
                 run.source.tick(_now())
+                self.flush_conflated(run.topic)
                 self._save_position(run)
             except Exception as e:
                 run.source._fail(e)
                 logger.warning(f'stream source {run.topic.name}: {e}')
+            if run.source.last_error:
+                M.SOURCE_ERRORS.inc((run.topic.tool,))
             # a source failing for a minute raises streams.source_down:<topic>; it clears when it recovers
             err = run.source.last_error
             if err and failing_since is None:
@@ -364,13 +369,74 @@ class StreamService:
     # ── ingest ─────────────────────────────────────────────────────
 
     def emit(self, topic: Topic, items: List[Dict[str, Any]]) -> List[int]:
-        """Append items from a source: clip, log, state view, wake readers, hint, listeners."""
+        """Append items from a source: conflate, clip, log, state view, wake readers, hint, listeners."""
         if not items:
             return []
         try:
             block = self.block_of(topic.tool)
         except StreamError:
             return []
+        conf = block.get('conflate')
+        if isinstance(conf, dict) and conf.get('key') and int(conf.get('interval_ms') or 0) > 0:
+            items = self._conflate(topic, conf, items)
+            if not items:
+                return []
+        return self._append(topic, block, items)
+
+    # -- conflation: the latest event per key per interval --------------------
+    #
+    # ``stream.conflate: {key: "$.symbol", interval_ms: 1000}``. The first event for a key in an interval is
+    # appended at once; later ones in the same interval replace each other in a pending slot, and the slot
+    # is appended when the interval ends (flush_conflated, on the source's own thread). Events without the
+    # key pass through. Kept in this process only: it runs where the source runs.
+
+    def _conflate(self, topic: Topic, conf: Dict[str, Any], items: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        interval = int(conf['interval_ms']) / 1000.0
+        now = _now()
+        out = []
+        with self._lock:
+            st = self._conflation.setdefault(topic.name, {'last': {}, 'pending': {}, 'conf': conf})
+            st['conf'] = conf
+            for item in items:
+                k = paths.get(item.get('data'), conf['key'], None)
+                if k is None or isinstance(k, (dict, list)):
+                    out.append(item)
+                    continue
+                k = str(k)
+                last = st['last'].get(k)
+                if last is not None and now - last < interval:
+                    if k in st['pending']:
+                        M.CONFLATED.inc((topic.tool,))
+                    st['pending'][k] = item            # the latest wins
+                    continue
+                st['last'][k] = now
+                st['pending'].pop(k, None)
+                out.append(item)
+            cap = settings.get('limits.max_state_keys')
+            if len(st['last']) > cap:                   # forget the keys quiet the longest
+                for k in sorted(st['last'], key=st['last'].get)[:len(st['last']) - cap]:
+                    if k not in st['pending']:
+                        st['last'].pop(k, None)
+        return out
+
+    def flush_conflated(self, topic: Topic) -> None:
+        with self._lock:
+            st = self._conflation.get(topic.name)
+            if not st or not st['pending']:
+                return
+            interval = int(st['conf'].get('interval_ms') or 0) / 1000.0
+            now = _now()
+            due = [k for k in st['pending'] if now - st['last'].get(k, 0) >= interval]
+            items = [st['pending'].pop(k) for k in due]
+            for k in due:
+                st['last'][k] = now
+        if items:
+            try:
+                self._append(topic, self.block_of(topic.tool), items)
+            except StreamError:
+                pass
+
+    def _append(self, topic: Topic, block: Dict[str, Any], items: List[Dict[str, Any]]) -> List[int]:
         ret = topics.retention(topic.base, block)
         ttl = topics.idle_ttl(topic.base)
         max_event = min(int((block.get('read') or {}).get('max_event_bytes') or 10 ** 9),
@@ -391,6 +457,7 @@ class StreamService:
         self.store.set(K.topic(topic.name), dict(topic.record(), last_used=self._last_used(topic.name),
                                                  last_event=_now()), ttl=ttl)
         self._wake(publish=True, topic=topic.name)
+        M.EVENTS.inc((topic.tool,), len(events))
         self._hint(topic)
         for fn in list(self.event_listeners):
             try:
@@ -731,7 +798,9 @@ class StreamService:
         else:
             waited = ''
             if wait_ms > 0 and last <= after and not gap:
+                t_wait = _now()
                 waited = self._wait(log, after, wait_ms)
+                M.WAIT.observe((sub.get('tool'),), _now() - t_wait)
             out.update(self._events_result(block, log, after, args, ret))
             new_cursor = out.pop('_cursor', after)
             if not out.get('events') and waited:
@@ -750,6 +819,9 @@ class StreamService:
                 out['stop_reason'] = 'source_error'
         if gap and mode == 'events' and not out.get('events'):
             out['stop_reason'] = 'gap'
+        M.READS.inc((sub.get('tool'), mode, out.get('stop_reason') or ''))
+        if gap:
+            M.GAPS.inc((sub.get('tool'), gap.get('reason') or ''))
         return out
 
     def _limits(self, block: Dict[str, Any], args: Dict[str, Any]) -> Tuple[int, int]:
@@ -1010,6 +1082,7 @@ class StreamService:
 
     def _reconcile(self, now: float) -> None:
         active = self.active_topics()
+        self._gauges_and_lag(active)
         for name, t in active.items():
             self._last_active[name] = now
             if not topics.enabled(t.base):
@@ -1031,6 +1104,43 @@ class StreamService:
                 self._stop_source(name, release=True)
             elif t is not None and not topics.enabled(t.base):
                 self._stop_source(name, release=True)
+
+    def _gauges_and_lag(self, active: Dict[str, Topic]) -> None:
+        """Refresh the gauges, and raise ``streams.lag:<topic>`` while a reader's cursor is past 80% of the
+        topic's retention behind its head (it is about to miss events and get a gap); clear it when none is."""
+        subs = [s for _, s in self.store.scan(K.sub()) if isinstance(s, dict) and not s.get('closed')]
+        M.SUBSCRIPTIONS.set((), len(subs))
+        M.LIVE_TOPICS.set((), sum(1 for _ in self.store.scan(K.topic(''))))
+        with self._lock:
+            M.SOURCES_HERE.set((), len(self._running))
+            here = {n: r.topic for n, r in self._running.items()}
+        lagging: Dict[str, int] = {}
+        for s in subs:
+            name = s.get('topic')
+            if name not in here:                      # the source holder reports its own topics
+                continue
+            try:
+                ret = topics.retention(here[name].base, self.block_of(here[name].tool))
+            except StreamError:
+                continue
+            behind = max(0, self.store.log_bounds(K.log(name))[1] - int(s.get('last_seq') or 0))
+            if behind >= 0.8 * ret['max_events']:
+                lagging[here[name].base] = max(lagging.get(here[name].base, 0), behind)
+        try:
+            from sajha import notices
+            for base in {t.base for t in here.values()}:
+                nid = f'streams.lag:{base}'
+                if base in lagging:
+                    notices.raise_notice(nid, severity='info', source='streams',
+                                         title=f'A reader of {base} is falling behind',
+                                         detail=(f'A subscription is {lagging[base]} events behind the head, past 80% of '
+                                                 'the topic\'s retention; it will get a gap unless it reads faster or '
+                                                 'retention is raised (Streams > Topics).'),
+                                         link='/admin/streams/subscriptions', ttl_minutes=0)
+                else:
+                    notices.clear_notice(nid)
+        except Exception as e:
+            logger.debug(f'stream lag notice: {e}')
 
     def _reap(self, now: float) -> None:
         """Close idle or expired subscriptions with an audit record (one worker per period does it)."""

@@ -273,7 +273,7 @@ class WatchService:
             return None
         from sajha.streams import topics
         from sajha.streams.service import K as SK
-        ret = topics.retention(topic.base)
+        ret = topics.retention(topic.base, self.streams.block_of(topic.tool))
         since = _now() - cond['window_seconds']
         recent = [dict(e, seq=s) for s, at, e in self.store.log_read(SK.log(topic.name), 0, 10000,
                                                                      max_age=min(ret['max_age_seconds'],
@@ -319,6 +319,8 @@ class WatchService:
         hist = settings.get('watches.fire_history')
         self.store.update(KF(w['id']), lambda cur: ((cur if isinstance(cur, list) else []) + [entry])[-hist:],
                           ttl=float(rec.get('expires', now) - now) + 3600)
+        from sajha.streams import metrics as M
+        M.WATCH_FIRES.inc((rec.get('tool'),))
         self.streams._audit('stream.watch.fire', rec.get('owner'), {'id': rec['id'], 'topic': rec.get('topic'),
                                                                     'tool': rec.get('tool')}, 'success',
                             fire=n, workflow=entry.get('workflow'))

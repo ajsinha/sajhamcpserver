@@ -63,7 +63,7 @@ def _version() -> str:
         from sajha.core.config import get_settings
         return get_settings().app_version
     except Exception:
-        return '8.17.1'
+        return '8.18.0'
 
 
 def _registry():

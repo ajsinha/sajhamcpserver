@@ -178,6 +178,8 @@ the registry:
 | `unapplied-default`: a `default` under `oneOf`/`anyOf`/`allOf`/`if`/`then`/`else`, `items` or `$defs` (never filled in) | info |
 | `missing-example`: the live tool check cannot derive arguments (no test case, no `inputSchema` `examples`, a required property without `examples` or `default`) | warning |
 | `description-length`: the tool's own description plus its folder's domain description is longer than `sajhanet.limits.max_description_chars` (1024), so SAJHA Net catalogs get the own description only ([Architecture §5](Architecture.md#domain-descriptions)) | warning |
+| `stream-config`: a [streaming tool](Streaming%20Tools.md)'s `stream` block passes the loader's checks (bounds, `readOnlyHint`, no `cache_ttl`, a known source kind, digest fields, modes, conflation), including one the loader refused, so the tool is not in the catalog | error |
+| `stream-held`: a streaming tool config the `streams.*` settings hold back, with why | info |
 | `llm-config`: an [LLM tool](LLM%20Tools.md)'s `llm` block passes the loader's checks (LLM Tools §5.2), including one the loader refused, so the tool is not in the catalog | error |
 | `llm-catalog`: every `tools.allow` pattern matches a tool; a `narrate` source is in the catalog | error |
 | `llm-annotations`: an LLM tool's config claims no less than its derived annotations (read-only only if every tool it may call is; destructive if any is) | warning |
