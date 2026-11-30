@@ -1,0 +1,85 @@
+{
+  "name": "sajha_stream_read",
+  "implementation": "sajha.streams.tool.SharedStreamTool",
+  "description": "Reads the next bounded result of an open stream from its cursor (streaming tools open streams).\nReturns: events (events mode), digest or windows (digest mode) or rows (state mode); cursor (pass it to the next read unchanged); stop_reason (max_events, max_rows, max_bytes, wait_elapsed, caught_up, gap, source_error, cancelled); lag (events behind the head); gap when events were missed; as_of.\nInputs (* required): stream_id*, cursor* (from the last result); wait_ms (hold until an event arrives, capped); mode, max_events, max_rows, filter, fields, order_by, window_seconds.\nExample: {\"stream_id\": \"st_...\", \"cursor\": \"c1....\", \"wait_ms\": 15000}",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "stream_id": {
+        "type": "string",
+        "description": "From the streaming tool's result."
+      },
+      "cursor": {
+        "type": "string",
+        "description": "From the previous result, unchanged."
+      },
+      "wait_ms": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Wait up to this long for new events (capped by the server)."
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "state",
+          "digest",
+          "events"
+        ],
+        "description": "Override the stream's mode for this read."
+      },
+      "max_events": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Most events (events mode)."
+      },
+      "max_rows": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Most rows (state mode)."
+      },
+      "filter": {
+        "type": "object",
+        "description": "Conditions on event fields, e.g. {\"magnitude\": {\"min\": 5}}."
+      },
+      "fields": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Only these fields of each event."
+      },
+      "order_by": {
+        "type": "string",
+        "description": "State mode: field to sort by; prefix - for descending."
+      },
+      "window_seconds": {
+        "type": "number",
+        "minimum": 1,
+        "description": "Digest mode: tumbling windows of this length."
+      },
+      "since": {
+        "type": "string",
+        "enum": [
+          "cursor",
+          "retained"
+        ],
+        "description": "Digest mode: from the cursor (default) or everything retained."
+      }
+    },
+    "required": [
+      "stream_id",
+      "cursor"
+    ],
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+  },
+  "stream": {
+    "shared": "read"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "sajha_events_stream",
+  "implementation": "sajha.streams.tool.StreamingTool",
+  "description": "Opens a feed of SAJHA's own events: tool and prompt catalog changes and resource updates, on every worker.\nReturns: stream_id, cursor, mode, expires_at and a first result (a digest by default, or events).\nInputs: kinds (narrow to tools, prompts, resources, resource_updated); mode; start; filter.\nRead more with sajha_stream_read; close with sajha_stream_close.\nExample: {\"mode\": \"events\"}",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {}
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": false
+  },
+  "stream": {
+    "source": {
+      "type": "internal",
+      "kinds": [
+        "tools",
+        "prompts",
+        "resources",
+        "resource_updated"
+      ]
+    },
+    "modes": [
+      "digest",
+      "events"
+    ],
+    "retention": {
+      "max_events": 2000,
+      "max_age_seconds": 3600
+    },
+    "read": {
+      "max_events": 200,
+      "max_bytes": 32768,
+      "max_wait_ms": 20000
+    },
+    "digest": {
+      "fields": {
+        "$.kind": [
+          "top:5"
+        ],
+        "$.uri": [
+          "distinct"
+        ]
+      }
+    }
+  }
+}

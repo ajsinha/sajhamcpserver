@@ -69,6 +69,9 @@ class ToolsRegistry:
         self.tool_errors: Dict[str, str] = {}
         # tools skipped because a module their config "requires" is not installed: name -> missing modules
         self.skipped_tools: Dict[str, List[str]] = {}
+        # streaming tool configs held back by streams.* settings (sajha/streams/gate.py):
+        # name -> {"config", "source", "reason"}; re-offered by refresh_stream_gate()
+        self.stream_held: Dict[str, Dict] = {}
         self._tools_lock = threading.RLock()
         self.logger = logging.getLogger(__name__)
         
@@ -414,6 +417,35 @@ class ToolsRegistry:
             self.logger.info(f"Tool {name} skipped: {', '.join(missing)} not installed")
             self._skipped_changed()
 
+    def _stream_hold(self, name: str, config: dict, source: str, reason: str) -> None:
+        with self._tools_lock:
+            if name in self.tools:
+                self.unregister_tool(name)
+            self.tool_configs.pop(name, None)
+            self.tool_errors.pop(name, None)
+            self.__dict__.setdefault('stream_held', {})[name] = {'config': config, 'source': source,
+                                                                 'reason': reason}
+
+    def get_stream_held(self) -> Dict[str, str]:
+        """Streaming tool configs held back by streams.* settings: name -> reason."""
+        with self._tools_lock:
+            return {k: v['reason'] for k, v in self.__dict__.get('stream_held', {}).items()}
+
+    def refresh_stream_gate(self) -> None:
+        """Re-apply streams.* settings to every streaming tool config: admit held ones that are now
+        allowed and hold back registered ones that no longer are."""
+        from sajha.streams.gate import refusal as _stream_refusal
+        with self.bulk():
+            with self._tools_lock:
+                held = dict(self.__dict__.get('stream_held', {}))
+                for name, h in held.items():
+                    self.register_tool_from_dict(h['config'], source=h.get('source', ''))
+                for name, cfg in list(self.tool_configs.items()):
+                    if isinstance(cfg, dict) and isinstance(cfg.get('stream'), dict):
+                        why = _stream_refusal(cfg)
+                        if why:
+                            self._stream_hold(name, cfg, '', why)
+
     def _unskip(self, name: str) -> None:
         if self.skipped_tools.pop(name, None) is not None:
             self._skipped_changed()
@@ -560,6 +592,7 @@ class ToolsRegistry:
                     self.tool_errors[name] = "Configuration file deleted"
                     self._clear_duplicate(name)
                     self._unskip(name)
+                    self.__dict__.setdefault('stream_held', {}).pop(name, None)
                 elif len(paths) > 1:
                     self._mark_duplicate(name, paths)
                 else:
@@ -601,6 +634,16 @@ class ToolsRegistry:
                     self._skip(tool_name, missing)
                     return
                 self._unskip(tool_name)
+
+                # A streaming tool (a config with a "stream" block) is an ordinary tool held back
+                # while streams.* settings do not admit it (docs/architecture/Streaming Tools.md §1A)
+                if isinstance(config.get('stream'), dict):
+                    from sajha.streams.gate import refusal as _stream_refusal
+                    why = _stream_refusal(config)
+                    if why:
+                        self._stream_hold(tool_name, config, source, why)
+                        return
+                    self.__dict__.setdefault('stream_held', {}).pop(tool_name, None)
 
                 self.tool_configs[tool_name] = config
 
@@ -1068,6 +1111,7 @@ class ToolsRegistry:
                 self.tool_configs.clear()
                 self.tool_errors.clear()
                 self.__dict__.setdefault('skipped_tools', {}).clear()
+                self.__dict__.setdefault('stream_held', {}).clear()
                 self._file_timestamps.clear()
                 self._bulk_dirty = True
 

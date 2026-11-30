@@ -1,0 +1,74 @@
+{% extends "common/base.html" %}
+{# Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com #}
+{% set st_here = '/admin/streams/topics' %}
+{% block title %}{{ _('Topics - Streams - Admin - SAJHA MCP Server') }}{% endblock %}
+{% block extra_css %}{% include "admin/_sajhanet_mgmt_css.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid">
+  <div class="mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-collection me-2" aria-hidden="true"></i>{{ _('Stream topics') }}</h1>
+    <small class="text-muted">{{ _('Every topic a streaming tool or broker connection offers: whether it serves, how much it keeps and for how long, and whether its source runs with no reader (materialized).') }}</small>
+  </div>
+  {% include "admin/_streams_subnav.html" %}
+  <p class="small">{% trans d=_('enabled') if view.default_enabled else _('disabled'), me=view.ceilings.max_events, ma=view.ceilings.max_age_seconds, ti=view.ceilings.topic_idle_seconds %}A topic without a record is {{ d }} (<code>streams.topics.default_enabled</code>). Ceilings: at most {{ me }} events and {{ ma }} s of age retained (<code>streams.retention.*_limit</code>), and an idle TTL of at most {{ ti }} s (<code>streams.ttl.topic_idle_seconds</code>).{% endtrans %}</p>
+  <section class="sn-box" aria-labelledby="s-t">
+    <h2 id="s-t">{{ _('Topics') }}</h2>
+    <div class="sn-body table-responsive">
+      <table class="sn-table">
+        <thead><tr><th scope="col">{{ _('Topic') }}</th><th scope="col">{{ _('Serves') }}</th><th scope="col">{{ _('Mode') }}</th>
+          <th scope="col">{{ _('Retention') }}</th><th scope="col" class="opt">{{ _('Size') }}</th><th scope="col">{{ _('Actions') }}</th></tr></thead>
+        <tbody>
+        {% for t in view.topics if not view.filter or t.base.startswith(view.filter ~ '/') %}
+          {% set api = '/api/streams/topics/' ~ t.base|urlencode %}
+          <tr><td><code>{{ t.base }}</code>{% if t.tool %}<div class="sn-meta">{{ t.tool }}{% if t.kind %} · {{ t.kind }}{% endif %}</div>{% endif %}</td>
+            <td>{% if t.enabled %}<span class="st st-ok">{{ _('enabled') }}</span>{% else %}<span class="st st-info">{{ _('disabled') }}</span>{% endif %}</td>
+            <td>{{ _('materialized') if t.materialized else _('peek') }}</td>
+            <td>{% trans e=t.retention.max_events, a=t.retention.max_age_seconds %}{{ e }} events, {{ a }} s{% endtrans %}<div class="sn-meta">{% trans i=t.idle_ttl %}idle TTL {{ i }} s{% endtrans %}</div></td>
+            <td class="opt">{{ t.size or 0 }}{% if t.instances %} <span class="sn-meta">{% trans n=t.instances %}in {{ n }} live{% endtrans %}</span>{% endif %}</td>
+            <td><div class="sn-actions">
+              <button class="btn btn-sm btn-outline-{{ 'secondary' if t.enabled else 'success' }}" type="button" data-st-action data-url="{{ api }}" data-body='{{ {"enabled": not t.enabled}|tojson }}'>{{ _('Disable') if t.enabled else _('Enable') }}</button>
+              {% if view.allow_materialize %}<button class="btn btn-sm btn-outline-secondary" type="button" data-st-action data-url="{{ api }}" data-body='{{ {"materialized": not t.materialized}|tojson }}'
+                {% if not t.materialized %}data-confirm="{{ _('Materialize %(t)s? Its source will run with no reader and its data is then read once with the service identity; who sees it is decided by SAJHA roles and policy.', t=t.base) }}"{% endif %}>{{ _('Stop materializing') if t.materialized else _('Materialize') }}</button>{% endif %}
+              <button class="btn btn-sm btn-outline-danger" type="button" data-st-action data-url="{{ api }}/purge" data-confirm="{{ _('Delete every retained event of %(t)s? Readers get a gap.', t=t.base) }}">{{ _('Purge') }}</button>
+            </div>
+            <details class="mt-1"><summary class="small">{{ _('Retention and TTL') }}</summary>
+              <form class="row g-2 mt-1" data-st-form data-url="{{ api }}" data-build="stTopicForm">
+                <div class="col-6 col-md-4"><label class="form-label small" for="me-{{ loop.index }}">{{ _('Max events') }}</label><input class="form-control form-control-sm" type="number" min="1" max="{{ view.ceilings.max_events }}" id="me-{{ loop.index }}" name="max_events" value="{{ t.retention.max_events }}"></div>
+                <div class="col-6 col-md-4"><label class="form-label small" for="ma-{{ loop.index }}">{{ _('Max age (s)') }}</label><input class="form-control form-control-sm" type="number" min="1" max="{{ view.ceilings.max_age_seconds }}" id="ma-{{ loop.index }}" name="max_age_seconds" value="{{ t.retention.max_age_seconds }}"></div>
+                <div class="col-6 col-md-4"><label class="form-label small" for="ti-{{ loop.index }}">{{ _('Idle TTL (s)') }}</label><input class="form-control form-control-sm" type="number" min="1" max="{{ view.ceilings.topic_idle_seconds }}" id="ti-{{ loop.index }}" name="topic_idle_seconds" value="{{ t.idle_ttl }}"></div>
+                <div class="col-12"><button class="btn btn-sm btn-success" type="submit">{{ _('Save') }}</button></div>
+              </form></details></td></tr>
+        {% else %}
+          <tr><td colspan="6" class="sn-meta">{{ _('No topics yet.') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% if view.families %}
+  <section class="sn-box" aria-labelledby="s-f">
+    <h2 id="s-f">{{ _('Enable a topic by name') }}</h2>
+    <div class="sn-body">
+      <p class="small">{{ _('These streaming tools name one topic per argument value (a broker connection names its topics <connection>/<topic>). Enable a topic by its full name; a broker topic must also be in the connection\'s allowlist.') }}</p>
+      <ul class="small">{% for f in view.families %}<li><code>{{ f.tool }}</code>: <code>{{ f.template }}</code>{% if f.connection %} (<a href="/admin/connectors">{{ _('connection') }} {{ f.connection }}</a>){% endif %}</li>{% endfor %}</ul>
+      <form class="row g-2 align-items-end" data-st-form data-build="stEnableForm">
+        <div class="col-12 col-md-6"><label class="form-label small" for="en-name">{{ _('Topic') }}</label>
+          <input class="form-control form-control-sm" id="en-name" name="topic" required placeholder="orders_bus/orders" autocomplete="off"></div>
+        <div class="col-auto"><button class="btn btn-sm btn-success" type="submit">{{ _('Enable') }}</button></div>
+      </form>
+    </div>
+  </section>
+  {% endif %}
+</div>
+<script nonce="{{ csp_nonce() }}">
+window.stTopicForm = function(f){
+  const d = Object.fromEntries(new FormData(f));
+  return {retention: {max_events: +d.max_events, max_age_seconds: +d.max_age_seconds}, ttl: {topic_idle_seconds: +d.topic_idle_seconds}};
+};
+window.stEnableForm = function(f){
+  const t = (new FormData(f).get('topic') || '').trim();
+  if(!t) throw new Error({{ _('Name a topic')|tojson }});
+  return {__url: '/api/streams/topics/' + encodeURIComponent(t), enabled: true};
+};
+</script>
+{% endblock %}

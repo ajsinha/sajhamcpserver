@@ -33,7 +33,7 @@ _DIALECT_NAMES = {'postgresql': 'PostgreSQL', 'pgvector': 'PostgreSQL', 'redshif
                   'mysql': 'MySQL', 'mariadb': 'MariaDB', 'sqlserver': 'SQL Server (T-SQL)', 'oracle': 'Oracle',
                   'snowflake': 'Snowflake', 'bigquery': 'BigQuery (GoogleSQL)', 'databricks': 'Databricks SQL',
                   'sqlite': 'SQLite', 'duckdb': 'DuckDB', 'qdrant': 'Qdrant', 'elasticsearch': 'Elasticsearch',
-                  'opensearch': 'OpenSearch', 'weaviate': 'Weaviate', 'chroma': 'Chroma'}
+                  'opensearch': 'OpenSearch', 'weaviate': 'Weaviate', 'chroma': 'Chroma', 'kafka': 'Apache Kafka'}
 _PACKAGES = {'postgresql': ('psycopg2', 'psycopg2-binary'), 'pgvector': ('psycopg2', 'psycopg2-binary'),
              'redshift': ('psycopg2', 'psycopg2-binary'), 'mysql': ('pymysql', 'pymysql'),
              'mariadb': ('pymysql', 'pymysql'), 'sqlserver': ('pyodbc', 'pyodbc'),
@@ -41,7 +41,7 @@ _PACKAGES = {'postgresql': ('psycopg2', 'psycopg2-binary'), 'pgvector': ('psycop
              'bigquery': ('google.cloud.bigquery', 'google-cloud-bigquery'),
              'databricks': ('databricks.sql', 'databricks-sql-connector'), 'sqlite': ('sqlite3', ''),
              'duckdb': ('duckdb', 'duckdb'), 'qdrant': ('', ''), 'elasticsearch': ('', ''), 'opensearch': ('', ''),
-             'weaviate': ('', ''), 'chroma': ('', '')}
+             'weaviate': ('', ''), 'chroma': ('', ''), 'kafka': ('confluent_kafka', 'confluent-kafka')}
 
 
 _ARR = {'type': 'array'}
@@ -60,6 +60,10 @@ OUTPUTS = {
     'search': (['connection', 'results'], {'results': {'type': 'array', 'items': {'type': 'object'}},
                                            'row_count': {'type': 'integer'}}),
     'list_collections': (['connection', 'collections'], {'collections': _ARR}),
+    'stream': ([], {}),
+    'list_topics': (['connection', 'topics'], {'topics': _ARR, 'count': {'type': 'integer'}}),
+    'describe_topic': (['connection', 'topic', 'partitions'], {'topic': {'type': 'string'}, 'partitions': _ARR,
+                                                               'messages': {'type': 'integer'}}),
     'describe_collection': (['connection', 'collection'], {'collection': {'type': 'string'}}),
 }
 
@@ -234,11 +238,57 @@ def _view_details(conn: Connection) -> Tuple[Dict[str, Dict[str, Any]], List[str
     return details, warnings
 
 
+def _stream_tools(conn: Connection) -> Dict[str, Dict[str, Any]]:
+    """A broker connection: list and describe its topics, and a streaming tool over one topic
+    (docs/architecture/Streaming Tools.md §8). The streaming tool is an ordinary streaming tool config:
+    the registry admits it only while streams and streams.sources.kafka are on."""
+    p = conn.id
+    out: Dict[str, Dict[str, Any]] = {}
+    if conn.tool_enabled('list_tables'):
+        out[f'{p}__list_topics'] = _base(
+            conn, f'{p}__list_topics', 'list_topics', f'{conn.label}: list topics',
+            f'List the topics you may read in {_about(conn)}, with their partition counts. Start here; then '
+            f'{p}__describe_topic, then {p}__stream to read one.',
+            {'type': 'object', 'additionalProperties': False, 'properties': {
+                'pattern': {'type': 'string', 'maxLength': 200, 'description': 'A glob over topic names.'}}})
+    if conn.tool_enabled('describe_table'):
+        out[f'{p}__describe_topic'] = _base(
+            conn, f'{p}__describe_topic', 'describe_topic', f'{conn.label}: describe a topic',
+            f'Describe one topic of {conn.label}: partitions with their low and high offsets, the message count, '
+            f'and whether its stream is enabled and materialized.',
+            {'type': 'object', 'additionalProperties': False, 'required': ['topic'], 'properties': {
+                'topic': {'type': 'string', 'maxLength': 249, 'description': f'From {p}__list_topics.'}}})
+    if conn.tool_enabled('stream'):
+        cfg = _base(conn, f'{p}__stream', 'stream', f'{conn.label}: stream a topic',
+                    f'Open a stream over one topic of {_about(conn)} (read-only: nothing is committed). Returns '
+                    f'stream_id, cursor and a first result: rows (state: the latest message per key), a digest, or '
+                    f'events (key, value, partition, offset, timestamp). Read more with sajha_stream_read; close '
+                    f'with sajha_stream_close. Find topics with {p}__list_topics.',
+                    {'type': 'object', 'required': ['topic'], 'properties': {
+                        'topic': {'type': 'string', 'maxLength': 249, 'description': f'From {p}__list_topics.'}}})
+        cfg['implementation'] = 'sajha.streams.tool.StreamingTool'
+        cfg.pop('outputSchema', None)
+        cfg.pop('cache_ttl', None)
+        cfg['annotations'] = dict(cfg['annotations'], idempotentHint=False, openWorldHint=True)
+        cfg['stream'] = {
+            'source': {'type': 'kafka', 'connection': conn.id, 'topic_argument': 'topic'},
+            'topic': f'{conn.id}/{{topic}}', 'key': ['topic'], 'key_field': '$.key',
+            'modes': ['state', 'digest', 'events'],
+            'retention': {'max_events': 5000, 'max_age_seconds': 3600},
+            'read': {'max_events': 200, 'max_bytes': min(conn.max_bytes, 32768), 'max_event_bytes': 8192,
+                     'max_wait_ms': 20000},
+        }
+        out[f'{p}__stream'] = cfg
+    return out
+
+
 def tool_configs(conn: Connection, details: Optional[Dict[str, Dict[str, Any]]] = None) -> Dict[str, Dict[str, Any]]:
     if not conn.enabled or not settings.enabled():
         return {}
     if conn.family == 'sql':
         return _sql_tools(conn, details or {})
+    if conn.family == 'stream':
+        return _stream_tools(conn)
     return _collection_tools(conn)
 
 
@@ -569,6 +619,9 @@ def refresh(cid: str) -> Dict[str, Any]:
     from sajha.connectors import engine, vector
     conn = _conn(cid)
     catalog.invalidate(cid)
+    if conn.family == 'stream':
+        from sajha.connectors import broker
+        return {'success': True, 'connection': cid, 'tables': broker.list_topics(conn)['count'], 'truncated': False}
     if conn.family == 'sql':
         tables, truncated = engine.allowed_tables(conn, refresh=True)
     else:
@@ -579,6 +632,12 @@ def refresh(cid: str) -> Dict[str, Any]:
 def tables(cid: str) -> Dict[str, Any]:
     from sajha.connectors import engine, vector
     conn = _conn(cid)
+    if conn.family == 'stream':                          # the topic browser
+        from sajha.connectors import broker
+        topics = broker.list_topics(conn)['topics']
+        return {'success': True, 'connection': cid, 'family': 'stream', 'truncated': False,
+                'tables': [{'schema': '', 'name': t['topic'], 'type': f'topic ({t["partitions"]} partitions)',
+                            'comment': ''} for t in topics]}
     if conn.family == 'sql':
         items, truncated = engine.allowed_tables(conn)
     else:
@@ -591,6 +650,9 @@ def tables(cid: str) -> Dict[str, Any]:
 def describe(cid: str, table: str) -> Dict[str, Any]:
     from sajha.connectors import engine, vector
     conn = _conn(cid)
+    if conn.family == 'stream':
+        from sajha.connectors import broker
+        return dict(broker.describe_topic(conn, table, tool='admin:describe'), success=True)
     if conn.family == 'sql':
         return dict(engine.describe_table(conn, table, tool='admin:describe'), success=True)
     return dict(vector.describe_collection(conn, table, tool='admin:describe'), success=True)

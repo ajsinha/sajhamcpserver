@@ -1,0 +1,29 @@
+{
+  "name": "sajha_stream_close",
+  "implementation": "sajha.streams.tool.SharedStreamTool",
+  "description": "Closes an open stream (streams also close themselves when idle or at their maximum lifetime).\nReturns: closed, stream_id, totals (reads, events, bytes, sequence range, duration).\nInputs (* required): stream_id*.\nExample: {\"stream_id\": \"st_...\"}",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "stream_id": {
+        "type": "string",
+        "description": "The stream to close."
+      }
+    },
+    "required": [
+      "stream_id"
+    ],
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "stream": {
+    "shared": "close"
+  }
+}

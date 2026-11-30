@@ -25,6 +25,7 @@ async def health():
         'hot_reload': config_reloader.get_status() if config_reloader else None,
         'state': _state_info(),
         'sandbox': _sandbox_info(),
+        'streams': _streams_info(),
     }
 
 
@@ -37,6 +38,15 @@ def _sandbox_info():
                 'enforce_for_generated_tools': s.enforce_for_generated_tools}
     except Exception as e:
         return {'backend': 'unavailable', 'error': str(e)}
+
+
+def _streams_info():
+    """Streaming tools: off, available or unavailable (with the reason)."""
+    try:
+        from sajha.streams.runtime import health
+        return health()
+    except Exception as e:
+        return {'state': 'unavailable', 'reason': str(e)}
 
 
 def _state_info():

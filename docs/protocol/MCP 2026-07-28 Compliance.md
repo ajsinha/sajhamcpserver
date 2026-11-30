@@ -166,7 +166,7 @@ Consumers: `subscriptions/listen` streams; a 2025-11-25 Streamable HTTP session'
 | | modern (`server/discover`) | legacy streamable HTTP `initialize` | legacy `/mcp/sse` and `/mcp/ws` `initialize` |
 |---|---|---|---|
 | `tools.listChanged`, `prompts.listChanged`, `resources.listChanged` | `true` | `true` (the session's `GET /mcp` stream carries them) | `true` |
-| `resources.subscribe` | `true` (catalog URIs are really updated) | `false` | `false` |
+| `resources.subscribe` | `true` (catalog URIs are really updated) | `true` (the session's `GET /mcp` stream carries `notifications/resources/updated` for the URIs it subscribed to; [2025-11-25 report](MCP%202025-11-25%20Compliance.md)) | `false` (the methods are accepted, no updates are sent) |
 | `logging` | `{}` | `{}` | `{}` |
 | `extensions["io.modelcontextprotocol/tasks"]` | `{}` (when `mcp.tasks.enabled`) | — | — |
 | `extensions["io.modelcontextprotocol/ui"]` | `{}` (when `mcp.apps.enabled`, default true) | — | — |
@@ -347,7 +347,7 @@ Waves 2–3 with the same SDK (auto mode, elicitation / sampling / roots callbac
 - **No resumability** on the modern path (by design of 2026-07-28). Legacy streams carry event IDs (and a priming event on streamed tool calls) but do not replay on reconnect: `Last-Event-ID` is ignored, because a stream belongs to one connection (see the 2025-11-25 report §7).
 - **Thread-pool tools are abandoned, not killed** on cancel; they stop early only if they poll `is_cancelled()`.
 - **Tasks and listen streams are per process with `state.backend: memory`** (the default): run one worker, or use `redis` or `database`, which share task records and relay change events to every worker's listen streams (the HMAC `requestState` is process-independent once `mcp.mrtr.state_secret` is set).
-- **A legacy streamable-HTTP session's `GET /mcp` stream** carries `list_changed` only (no `resources/updated`; `resources.subscribe` is `false` there), one per session per process, and is not resumable.
+- **A legacy streamable-HTTP session's `GET /mcp` stream** carries `list_changed` and, for the URIs the session subscribed to with `resources/subscribe`, `notifications/resources/updated` (`resources.subscribe` is `true` there). Subscriptions live with the session in the worker that took the request, the stream is one per session per process, and it is not resumable.
 - **`notifications/tasks`** go only to `subscriptions/listen` streams that name the task ids; a task created after the stream opened needs a new listen request (the filter is fixed when the stream opens).
 - **OAuth state is per process with `state.backend: memory`**: pending consents, codes, refresh tokens and DCR registrations live in the state store (with the memory backend, a restart signs OAuth clients out; access tokens stay valid until expiry since the key is persisted). A single access token is not revocable before `exp` (15 min default); all of a user's tokens are, through the user's token version ([Revocable sign-in](../security/Security%20Model.md#revocable-sign-in)).
 - **External authorization servers**: opaque tokens need introspection (`mcp.auth.external.introspection.mode`), whose answers are cached per process for `cache_seconds`, so a token revoked at the issuer is refused here within that time at most. CORS on the OAuth endpoints is off until origins are listed in `mcp.auth.cors.allowed_origins`, and `/oauth/authorize` never gets it. Set `mcp.auth.public_url` in production (without it, issuer and audience follow the request `Host`).

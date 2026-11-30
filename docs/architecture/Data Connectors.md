@@ -332,6 +332,24 @@ This is separate from Ask SAJHA's own document index (`ai.rag`, `sajha/ai/rag/`)
 SAJHA's guides, admin uploads and, per user, documents read through connected accounts; a
 connector searches a store the enterprise already has.
 
+### 9.1 Message brokers (kind `kafka`)
+
+A `kafka` connection offers a broker's topics. It is the `stream` family: its record holds
+`options.bootstrap_servers` (required), `security_protocol`, `sasl_mechanism`, `sasl_username`,
+`client_id`, and `secrets.sasl_password` as a reference; `allow.topics` (globs) is the topic
+allowlist, nothing is offered until a topic is named, broker-internal topics (`__...`) never are,
+and `allow.deny_tables` refuses globs. `masking` rules name event fields (a glob over top-level
+field names, or a dotted path such as `customer.email`) and apply to every value before it is
+stored. The driver is `confluent-kafka` (`sajha/connectors/broker.py`), imported only when used.
+
+Generated tools: `<id>__list_topics` and `<id>__describe_topic` (partitions with their low and high
+offsets, the message count, whether the topic's stream is enabled and materialized), both
+ordinary connector tools; and `<id>__stream`, a streaming tool over one topic whose behaviour,
+switches and pages are owned by [Streaming Tools](Streaming%20Tools.md) (section 8 there). The
+admin page's catalog browser lists a broker connection's topics, and its describe shows one.
+Reading never changes the broker: partitions are assigned by hand, the group id is throwaway,
+nothing is committed or acknowledged.
+
 ---
 
 ## 10. Per-user credentials

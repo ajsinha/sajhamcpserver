@@ -1,0 +1,74 @@
+{
+  "name": "sajha_stream_watch",
+  "implementation": "sajha.streams.tool.SharedStreamTool",
+  "description": "Arms, lists, reads, pauses, resumes or deletes a watch: a standing condition over a streaming tool's feed that fires when it holds (\"wake me when\"), so you do not have to poll. A fire is recorded, published as a hint on the watch's resource and, when allowed, starts a workflow you own.\nReturns: create: watch_id, state, expires_at, resource. get: state, fires, last_fire, recent_fires. list: watches.\nInputs (* required): action (create (default), list, get, pause, resume, delete); create: tool* (a streaming tool), arguments (its arguments), condition* ({on: event, match: {...}} or {on: digest, field, aggregate, window_seconds, hold_seconds, match: {value: {...}}}), max_fires (default 1), cooldown_seconds (required above one fire), ttl_seconds, workflow ({name, input}), label; other actions: watch_id*.\nExample: {\"tool\": \"hazards_earthquakes_stream\", \"arguments\": {\"min_magnitude\": 5}, \"condition\": {\"on\": \"event\", \"match\": {\"magnitude\": {\"min\": 7}}}}",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "create",
+          "list",
+          "get",
+          "pause",
+          "resume",
+          "delete"
+        ],
+        "description": "What to do (default create)."
+      },
+      "watch_id": {
+        "type": "string",
+        "description": "For get, pause, resume, delete."
+      },
+      "tool": {
+        "type": "string",
+        "description": "The streaming tool to watch."
+      },
+      "arguments": {
+        "type": "object",
+        "description": "The streaming tool's arguments (they name the topic)."
+      },
+      "condition": {
+        "type": "object",
+        "description": "{on: event, match: {field: {min: ...}}} or {on: digest, field, aggregate (count, min, max, mean, sum, change, last), window_seconds, hold_seconds, match: {value: {...}}}."
+      },
+      "max_fires": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "How many times it may fire (default 1)."
+      },
+      "cooldown_seconds": {
+        "type": "integer",
+        "minimum": 0,
+        "description": "Least time between fires (required when max_fires > 1)."
+      },
+      "ttl_seconds": {
+        "type": "integer",
+        "minimum": 60,
+        "description": "How long the watch lives (capped by the server)."
+      },
+      "workflow": {
+        "type": "object",
+        "description": "{name, input}: a workflow you own to start on each fire (when the server allows)."
+      },
+      "label": {
+        "type": "string",
+        "maxLength": 200,
+        "description": "A note for yourself."
+      }
+    },
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": false,
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false
+  },
+  "stream": {
+    "shared": "watch"
+  }
+}

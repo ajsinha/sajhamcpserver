@@ -109,6 +109,10 @@ sqlite-vec>=0.1.6,<1.0
 # redis>=5.0.0,<9.0.0                        # state.backend: redis
 # (tests: fakeredis[lua] runs the redis backend tests without a server)
 
+# ── Streaming tools over Kafka (optional — only for kafka connections; streams.sources.kafka) ─
+# Lazy-imported in sajha/streams/sources/kafka.py (Apache-2.0); also the async executor's kafka delivery.
+# confluent-kafka>=2.4.0,<3.0.0
+
 # ── v4.5.0: Observability (optional — falls back to built-in metrics) ─
 # opentelemetry-api>=1.20.0,<2.0.0
 # opentelemetry-sdk>=1.20.0,<2.0.0

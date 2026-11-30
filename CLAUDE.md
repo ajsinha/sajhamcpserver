@@ -46,6 +46,7 @@ the same thing, merge them and leave a link.
 | Tool testing, lint, probes, evals, tool versions and canary | `docs/architecture/Tool Quality.md` |
 | Adversarial testing (attack surfaces, what to try, priorities, coverage) | `docs/architecture/Adversarial QA Plan.md` |
 | Workflows (DAGs, schedules, triggers, runs) | `docs/architecture/Workflows.md` |
+| Streaming tools (realtime feeds as tools: sources, event log, cursors, digests, state view, watches, `streams.*`, the Streams pages; design, not built) | `docs/architecture/Streaming Tools.md` |
 | Open data sources as tools (verified terms, placement, priorities) | `docs/architecture/Open Data Tools.md` |
 | Business intelligence (metrics layer, analysis, charts, dashboards, data quality) | `docs/architecture/Business Intelligence.md` |
 | Reports (definitions, formats, narration, delivery) | `docs/architecture/Reports.md` |
@@ -95,7 +96,8 @@ docs/getting-started/  map, quick start, configuration, storage, database setup,
 docs/protocol/       MCP guide, compliance reports, API, OAuth, Apps/headers
 docs/architecture/   architecture and one design/as-built guide per subsystem (composition, intelligence,
                      federation, sandbox, scaling, observability, accounts, API import, policy and
-                     audit, workflows, tool quality, tool generation, data connectors, roadmap)
+                     audit, workflows, streaming tools, tool quality, tool generation, data
+                     connectors, roadmap)
 docs/studio/         MCP Studio guide + one guide per creator
 docs/tools/<category>/  one "<Provider> Tool Reference Guide.md" per provider; prompts/
 docs/tutorials/      TUTORIAL_NN_<slug>.md, numbered in reading order

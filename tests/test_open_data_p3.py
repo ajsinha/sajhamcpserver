@@ -25,7 +25,10 @@ NO_FIXTURE = {'hazards_active_fires'}       # needs FIRMS_MAP_KEY to record
 
 
 def _configs(folder):
-    return [json.loads(p.read_text(encoding='utf-8')) for p in sorted((TOOLS / folder).glob('*.json'))]
+    """The request/response tools of an open data folder. A streaming tool beside them (a config with a
+    ``stream`` block, polling one of them) follows the streaming rules (tests/test_streams*.py) instead."""
+    out = [json.loads(p.read_text(encoding='utf-8')) for p in sorted((TOOLS / folder).glob('*.json'))]
+    return [c for c in out if not isinstance(c.get('stream'), dict)]
 
 
 def _tool(name):

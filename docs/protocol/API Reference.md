@@ -664,7 +664,7 @@ These render templates; they are not JSON APIs. Unauthenticated requests to `use
 |---|---|
 | none / optional | `/`, `/login`, `/help`, `/help/c/{cid}`, `/help/guides`, `/help/guides/{name}`, `/glossary`, `/help/tools`, `/about`, `/comparison`, `/oauth/authorize`; and the 301 redirects `/help/ai`, `/help/enterprise`, `/help/tutorials`, `/help/glossary`, `/help/storage`, `/docs`, `/docs/view/{doc_path}` |
 | user | `/dashboard`, `/account/password`, `/account/apikeys`, `/tools` (`?domain=<name>` preselects a tool domain; `unfiled` for the root), `/tools/domains` (one card per tool domain with the caller's visible tool count), `/tools/{tool_name}/execute`, `/tools/{tool_name}/schema`, `/prompts`, `/prompts/{prompt_name}`, `/prompts/{prompt_name}/test`, `/prompts/category/{category}`, `/prompts/tag/{tag}`, `/reports` (Usage), `/reports/library` (the reports you may run), `/reports/library/{name}` (one report: parameters, runs, files), `/composite/builder`, `/ai/settings`, `/ask`, `/conversations`, `/playground`, `/monitoring/usage`, `/net/instances`, `/net/instances/this`, `/net/instances/{net}/{instance}`, `/net/access` |
-| admin | `/admin/users`, `/admin/users/create`, `/admin/tools`, `/admin/system-monitor`, `/admin/prompts`, `/admin/async-tasks`, `/admin/apikeys`, `/admin/apikeys/create`, `/admin/apikeys/{key_id}/view`, `/admin/federation`, `/admin/sajhanet`, `/admin/sajhanet/overview`, `/admin/sajhanet/tools`, `/admin/sajhanet/reviews`, `/admin/sajhanet/users`, `/admin/sajhanet/blocks`, `/admin/sajhanet/keys`, `/admin/sajhanet/snapshots`, `/admin/sajhanet/activity`, `/admin/sajhanet/certificates`, `/admin/sajhanet/settings`, `/admin/sajhanet/sponsored`, `/admin/sajhanet/changes`, `/admin/connectors`, `/prompts/create`, `/tools/{tool_name}/config`, `/monitoring/tools`, `/monitoring/users` |
+| admin | `/admin/users`, `/admin/users/create`, `/admin/tools`, `/admin/system-monitor`, `/admin/prompts`, `/admin/async-tasks`, `/admin/apikeys`, `/admin/apikeys/create`, `/admin/apikeys/{key_id}/view`, `/admin/federation`, `/admin/sajhanet`, `/admin/sajhanet/overview`, `/admin/sajhanet/tools`, `/admin/sajhanet/reviews`, `/admin/sajhanet/users`, `/admin/sajhanet/blocks`, `/admin/sajhanet/keys`, `/admin/sajhanet/snapshots`, `/admin/sajhanet/activity`, `/admin/sajhanet/certificates`, `/admin/sajhanet/settings`, `/admin/sajhanet/sponsored`, `/admin/sajhanet/changes`, `/admin/connectors`, `/admin/streams`, `/admin/streams/topics`, `/admin/streams/subscriptions`, `/admin/streams/watches`, `/admin/streams/settings`, `/prompts/create`, `/tools/{tool_name}/config`, `/monitoring/tools`, `/monitoring/users` |
 | studio | `/studio`, `/studio/rest`, `/studio/dbquery`, `/studio/script`, `/studio/livelink`, `/studio/olap`, `/studio/powerbi`, `/studio/powerbidax`, `/studio/sharepoint`, `/studio/examples`, `/studio/api-import`, `/studio/describe`, `/studio/llm` (each needs its creator's permission) |
 | admin (Studio) | `/studio/planners`, `/studio/json` |
 
@@ -866,7 +866,36 @@ for them. Every route is admin only; changes are audited. Behaviour:
 | DELETE | `/api/connectors/{cid}` | admin | Remove the connection and its tools. |
 | POST | `/api/connectors/{cid}/refresh` | admin | Re-read the catalog: `{tables, truncated}`. |
 | GET | `/api/connectors/{cid}/tables` | admin | The allowed tables (or collections). |
-| GET | `/api/connectors/{cid}/describe` | admin | `?table=`: what `<id>__describe_table` (or `__describe_collection`) returns. |
+| GET | `/api/connectors/{cid}/describe` | admin | `?table=`: what `<id>__describe_table` (or `__describe_collection`, or for a `kafka` connection `__describe_topic`) returns. |
+
+### 4.21a Streams (`streams_routes.py`)
+
+The Streams console pages and their API, for administrators; every change is audited and a
+cookie session sends the page's `X-CSRF-Token`. Callers do not read streams here: they use the
+streaming tools and `sajha_stream_*` tools over MCP, REST or A2A. With streams off (or unable to
+run here) the pages say why and the actions answer 409. Behaviour:
+[Streaming Tools](../architecture/Streaming%20Tools.md).
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/admin/streams` | admin | Overview: state (or the reason it is off), backend, live topics with their source lease holder, retained events, freshness and subscribers. |
+| GET | `/admin/streams/topics` | admin | Topics: enable, retention and idle TTL within the ceilings, materialize, purge; `?connection=` narrows to one broker connection. |
+| GET | `/admin/streams/subscriptions` | admin | Open subscriptions; force-close. |
+| GET | `/admin/streams/watches` | admin | Watches; pause, resume, delete, fire history. |
+| GET | `/admin/streams/settings` | admin | Every `streams.*` key: configured value and origin, runtime override, effective value. |
+| GET | `/api/streams/overview` | admin | What the overview page shows, as JSON. |
+| GET | `/api/streams/topics` | admin | `{topics, families, ceilings, default_enabled, allow_materialize}`. |
+| POST | `/api/streams/topics/{topic:path}` | admin | `{enabled?, materialized?, retention?: {max_events, max_age_seconds}, ttl?: {topic_idle_seconds}}`; 400 above a ceiling. |
+| POST | `/api/streams/topics/{topic:path}/purge` | admin | Delete the retained events (and state view) of every live instance of the topic; readers get a gap. |
+| GET | `/api/streams/subscriptions` | admin | `{subscriptions}`: owner, tool, topic, mode, age, reads, events, bytes, cursor position against the head. |
+| POST | `/api/streams/subscriptions/{sid}/close` | admin | `{reason}`: close it; the owner's next read is told the reason. |
+| GET | `/api/streams/watches` | admin | `{watches}`. |
+| GET | `/api/streams/watches/{wid}/fires` | admin | `{fires}`: the bounded fire history. |
+| POST | `/api/streams/watches/{wid}/pause` | admin | Pause an armed watch. |
+| POST | `/api/streams/watches/{wid}/resume` | admin | Re-arm a paused watch. |
+| DELETE | `/api/streams/watches/{wid}` | admin | Delete a watch and its history. |
+| GET | `/api/streams/settings` | admin | `{settings, meta}` as the settings page. |
+| POST | `/api/streams/settings` | admin | `{changes: {key: value or null}}`: switch off, lower a `max` or raise a `min` limit, or restore (null); 400 for anything beyond configuration or a key that needs a restart. |
 
 ### 4.22 System notices (`notices_routes.py`)
 

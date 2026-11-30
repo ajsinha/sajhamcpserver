@@ -183,6 +183,39 @@ class StateStore(ABC):
     def window_count(self, key: str, window: float) -> int:
         """Hits in the last ``window`` seconds."""
 
+    # -- ordered logs (stream event logs; docs/architecture/Streaming Tools.md §4) --
+    #
+    # A log is an ordered sequence of JSON events under one key. Each append gets the next
+    # sequence number (1, 2, 3, ...; never reused while the log exists, even after trimming).
+    # A log is bounded by length and by age, and the whole log (with its sequence counter)
+    # expires ``ttl`` seconds after its last append. Implemented on memory and redis; the
+    # database backend has no log (``supports_log`` False) and the streaming subsystem stays
+    # off there.
+
+    #: True when the backend implements the log operations below
+    supports_log: bool = False
+
+    def log_append(self, key: str, event: Any, max_len: int, max_age: Optional[float] = None,
+                   ttl: Optional[float] = None) -> int:
+        """Append ``event``; trim to ``max_len`` events and drop events older than ``max_age``
+        seconds; (re)set the log's expiry to ``ttl``. Returns the event's sequence number."""
+        raise NotImplementedError(f"state backend {self.backend!r} has no ordered log")
+
+    def log_read(self, key: str, after_seq: int, limit: int, max_age: Optional[float] = None) -> list:
+        """Up to ``limit`` retained events with a sequence number above ``after_seq``, oldest
+        first, as ``(seq, appended_at, event)`` tuples; events older than ``max_age`` seconds
+        are not returned, even before an append trims them."""
+        raise NotImplementedError(f"state backend {self.backend!r} has no ordered log")
+
+    def log_bounds(self, key: str) -> Tuple[Optional[int], int]:
+        """(sequence number of the oldest retained event or None when empty, last sequence
+        number assigned or 0 when the log does not exist)."""
+        raise NotImplementedError(f"state backend {self.backend!r} has no ordered log")
+
+    def log_delete(self, key: str) -> bool:
+        """Delete the log and its sequence counter; True when it existed."""
+        raise NotImplementedError(f"state backend {self.backend!r} has no ordered log")
+
     # -- pub/sub ----------------------------------------------------------
 
     @abstractmethod

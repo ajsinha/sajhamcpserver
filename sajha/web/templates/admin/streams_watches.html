@@ -1,0 +1,47 @@
+{% extends "common/base.html" %}
+{# Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com #}
+{% set st_here = '/admin/streams/watches' %}
+{% block title %}{{ _('Watches - Streams - Admin - SAJHA MCP Server') }}{% endblock %}
+{% block extra_css %}{% include "admin/_sajhanet_mgmt_css.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid">
+  <div class="mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-bell me-2" aria-hidden="true"></i>{{ _('Stream watches') }}</h1>
+    <small class="text-muted">{{ _('Standing conditions over streams ("wake me when"): who armed each, what it watches, when it fired and what it handed off to. A watch is a standing side effect; pause or delete one here.') }}</small>
+  </div>
+  {% include "admin/_streams_subnav.html" %}
+  {% if view.state == 'on' and not view.watches_enabled %}
+  <div class="alert alert-info small" role="status">{% trans %}Watches are switched off (<code>streams.watches.enabled</code>): the watch tool is not offered and no watch fires.{% endtrans %}</div>
+  {% endif %}
+  {% if view.state == 'on' %}
+  <section class="sn-box" aria-labelledby="s-w">
+    <h2 id="s-w">{{ _('Watches') }}</h2>
+    <div class="sn-body table-responsive">
+      <table class="sn-table">
+        <thead><tr><th scope="col">{{ _('Watch') }}</th><th scope="col">{{ _('Owner') }}</th><th scope="col">{{ _('Watches') }}</th>
+          <th scope="col">{{ _('State') }}</th><th scope="col" class="opt">{{ _('Fires') }}</th><th scope="col" class="opt">{{ _('Hands off to') }}</th><th scope="col">{{ _('Actions') }}</th></tr></thead>
+        <tbody>
+        {% for w in view.watches %}
+          {% set api = '/api/streams/watches/' ~ w.id %}
+          <tr><td><code class="sn-hash">{{ w.id }}</code>{% if w.label %}<div class="sn-meta">{{ w.label }}</div>{% endif %}</td>
+            <td>{{ w.owner }}</td>
+            <td><code>{{ w.tool }}</code><div class="sn-meta">{{ w.condition.on }}: <code>{{ w.condition.match|tojson }}</code>{% if w.condition.aggregate %} · {{ w.condition.aggregate }} {{ w.condition.field }} / {{ w.condition.window_seconds }} s{% endif %}</div></td>
+            <td><span class="st st-{{ {'armed': 'ok', 'paused': 'warning', 'fired': 'info', 'expired': 'info'}.get(w.state, 'info') }}">{{ w.state }}</span></td>
+            <td class="opt">{{ w.fires }} / {{ w.max_fires }}{% if w.last_fire %}<div class="sn-meta">{% trans s=((view.now - w.last_fire) // 1)|int %}last {{ s }} s ago{% endtrans %}</div>{% endif %}</td>
+            <td class="opt">{{ w.workflow or '—' }}</td>
+            <td><div class="sn-actions">
+              {% if w.state == 'armed' %}<button class="btn btn-sm btn-outline-secondary" type="button" data-st-action data-url="{{ api }}/pause">{{ _('Pause') }}</button>{% endif %}
+              {% if w.state == 'paused' %}<button class="btn btn-sm btn-outline-success" type="button" data-st-action data-url="{{ api }}/resume">{{ _('Resume') }}</button>{% endif %}
+              <button class="btn btn-sm btn-outline-danger" type="button" data-st-action data-method="DELETE" data-url="{{ api }}" data-confirm="{{ _('Delete watch %(w)s?', w=w.id) }}">{{ _('Delete') }}</button>
+              <a class="btn btn-sm btn-outline-secondary" href="{{ api }}/fires">{{ _('Fire history') }}</a>
+            </div></td></tr>
+        {% else %}
+          <tr><td colspan="7" class="sn-meta">{{ _('No watches.') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

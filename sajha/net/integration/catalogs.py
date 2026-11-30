@@ -194,8 +194,17 @@ def _own_tools(reg, external_upstreams=frozenset()) -> List[BaseMCPTool]:
     from sajha.federation.tool import FederatedTool
     with reg._tools_lock:
         items = list(reg.tools.values())
-    return [t for t in items if t.enabled and not isinstance(t, NetProxyTool)
+    return [t for t in items if t.enabled and not isinstance(t, NetProxyTool) and not _is_stream_tool(t)
             and not (isinstance(t, FederatedTool) and getattr(t, 'upstream_id', None) in external_upstreams)]
+
+
+def _is_stream_tool(tool) -> bool:
+    """A streaming tool or a shared ``sajha_stream_*`` tool (a config with a ``stream`` block). They are
+    never offered into a net: a stream's log, subscription and cursor secret live on the instance that
+    hosts it, and streams across a net are a separate design not yet built (docs/architecture/Streaming
+    Tools.md section 15; Roadmap L63)."""
+    cfg = getattr(tool, 'config', None)
+    return isinstance(cfg, dict) and isinstance(cfg.get('stream'), dict)
 
 
 def _external_tools(reg, servers: List[Any], net: str) -> List[Tuple[Any, Any]]:

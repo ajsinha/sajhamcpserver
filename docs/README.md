@@ -74,6 +74,7 @@ alone. Definitions live in the root [GLOSSARY](../GLOSSARY.md); release history 
 - [Scaling and State](architecture/Scaling%20and%20State.md): several workers or hosts; the state store (memory, Redis, database), durable tasks, and what stays per process
 - [Observability](architecture/Observability.md): Prometheus `/metrics`, OpenTelemetry traces over OTLP, the usage and cost dashboard, alert rules
 - [Workflows](architecture/Workflows.md): DAGs of tools, composites and Ask SAJHA steps; cron, webhook, file and event triggers; durable runs that resume after a crash; re-run from a step; publish as a tool
+- [Streaming Tools](architecture/Streaming%20Tools.md): design, not built: realtime feeds (Kafka, Pulsar, polled sources, SAJHA's own events) as governed tools read with cursors, with digests, a state view, watches, configuration switches and console pages
 - [Per-User Sign-In for Proxied Servers](architecture/Per-User%20Sign-In%20for%20Proxied%20Servers.md): proxied MCP servers' tools running as each user with their own vendor account (OAuth sign-in or personal tokens): the design, what is built, connect prompts, sessions, SAJHA Net, security
 - [GitHub Integration](architecture/GitHub%20Integration.md): GitHub's official MCP server proxied per user, with personal tokens or each user's GitHub sign-in
 - [Atlassian Integration](architecture/Atlassian%20Integration.md): Jira and Confluence per user through Atlassian's Rovo MCP server (Cloud, OAuth sign-in) or a self-hosted server (Data Center, personal tokens)
@@ -220,6 +221,7 @@ These guides document each provider's tools, parameters and API keys.
 52. [Tutorial 52: Planner Routing Learned from Results](tutorials/TUTORIAL_52_planner_routing_learning.md)
 53. [Tutorial 53: Change a SAJHA Net Safely](tutorials/TUTORIAL_53_sajha_net_console.md)
 54. [Tutorial 54: How a Figure Was Computed](tutorials/TUTORIAL_54_figure_lineage.md)
+55. [Tutorial 55: Read a Kafka Topic as a Governed Stream](tutorials/TUTORIAL_55_streaming_tools.md)
 
 ## Clients and security
 

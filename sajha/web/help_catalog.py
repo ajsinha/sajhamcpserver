@@ -175,6 +175,12 @@ CATALOG: List[dict] = [
             _g('Workflows', 'Workflows.md', 'bi-diagram-3',
                'DAGs of tools, composites and Ask SAJHA steps; cron, webhook, file and event triggers; '
                'durable runs that resume after a crash, re-run from a step, publish as a tool.'),
+            _g('Streaming Tools', 'Streaming Tools.md', 'bi-broadcast',
+               'Realtime feeds (Kafka topics, polled tools, SAJHA\'s own events) as governed tools read with '
+               'signed cursors: digests, a state view, watches, a switch for every feature and the Streams pages.'),
+            _p('Streams admin', 'admin_streams_page', 'bi-broadcast',
+               'Whether streaming runs here and why not; live topics and their sources, subscriptions, watches, '
+               'topic retention and the feature switches.'),
             _g('Per-User Sign-In for Proxied Servers', 'Per-User Sign-In for Proxied Servers.md', 'bi-person-lock',
                'Proxied MCP servers acting as each user with their own vendor account: credential modes '
                '(static, token_user, oauth_user), connect prompts, per-user sessions, SAJHA Net and security.'),
@@ -553,6 +559,9 @@ CATALOG: List[dict] = [
             _g('54. How a figure was computed', 'TUTORIAL_54_figure_lineage.md', 'bi-diagram-3',
                'The workspace and lineage of a computed figure down to its tool calls, x-sajha-unit on a tool '
                'result, the lint unit rule, and the Ask page lineage panel.'),
+            _g('55. Read a Kafka topic as a governed stream', 'TUTORIAL_55_streaming_tools.md', 'bi-broadcast',
+               'Streams on with Redis, a kafka connection with masking, an enabled topic, cursor reads, the state '
+               'view, a waiting read, a watch that starts a workflow, a gap, the console and the off switches.'),
         ],
     },
     {

@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **Status: every wave is done or dropped. Waves 1 to 7 done (between waves, 8.3.0 shipped qlrisk and tool domains, and 8.5.0 the outbound fetch guard); wave 8 done in its wrap-up scope (8.8.0 to 8.11.0); waves 9 to 14 and 16 done (8.12.0 to 8.15.0, section 7c); wave 15 dropped by the owner. What is still open is on the [Roadmap](Roadmap.md)** (the Status column of
+> **Status: every wave up to 16 is done or dropped; wave 17 (streaming tools, section 7d) is in progress, its first release 8.16.0. Waves 1 to 7 done (between waves, 8.3.0 shipped qlrisk and tool domains, and 8.5.0 the outbound fetch guard); wave 8 done in its wrap-up scope (8.8.0 to 8.11.0); waves 9 to 14 and 16 done (8.12.0 to 8.15.0, section 7c); wave 15 dropped by the owner. What is still open is on the [Roadmap](Roadmap.md)** (the Status column of
 > section 2 is the per-wave record). This is the build order for the two features,
 > [LLM Tools](LLM%20Tools.md) (with the [Planner Reference](Planner%20Reference.md)) and
 > [SAJHA Net](SAJHA%20Net.md) (with the [SAJHA Net Protocol](../protocol/SAJHA%20Net%20Protocol.md)),
@@ -22,6 +22,7 @@
    - [Wave 7: per-user sign-in, access to prompts and resources, a hardened test suite](#7a-wave-7-per-user-sign-in-access-to-prompts-and-resources-a-hardened-test-suite)
    - [Wave 8: tool health, open data, business intelligence and reports](#7b-wave-8-tool-health-open-data-business-intelligence-and-reports)
    - [Waves 9 to 16: the backlog, then wave 8's remainder](#7c-waves-9-to-16-the-backlog-then-wave-8s-remainder)
+   - [Wave 17: streaming tools](#7d-wave-17-streaming-tools)
 8. [After wave 5](#8-after-wave-5)
 9. [Gates every wave must pass](#9-gates-every-wave-must-pass)
 10. [Risks and how the plan handles them](#10-risks-and-how-the-plan-handles-them)
@@ -65,7 +66,7 @@ streams, what each phase waits for, and its status.
 | 3 | 7.3.0 | Planners and authoring | Configurable planners and every shipped strategy, `auto`, Studio LLM tool creator and planner editor, sampling, the OpenAI-compatible endpoint | 2 | done (7.3.0) |
 | 4 | 8.0.0 | SAJHA Net core | Named nets (several per server), membership with required seeds, CA, signed requests on one port, catalogs and proxy tools, resolution order and preferences, offline removal, one name one contract, waterfall fallback, identity across instances, blocks, the Instances page | 1 (3 for remote LLM tools) | done (8.0.0) |
 | 5 | 8.1.0 | Sovereignty, console, other MCP servers | Residency, locality-aware planners, re-export, the full SAJHA Net console, sponsored servers, the agent and library, the extension's conformance suite | 4 | done (8.1.0) |
-| 6 | 8.2.0 | Protocol uniformity between servers, and its security | Server to server on the same streaming MCP as client to server: progress, partial results, cancellation and input requests relayed to the client on its own transport, tasks at the home wrapping forwarded calls (Roadmap L17a; host-side tasks are L19), with security per event: signing, replay protection, residency on partial results (L17b) | 5 | done (8.2.0) |
+| 6 | 8.2.0 | Protocol uniformity between servers, and its security | Server to server on the same streaming MCP as client to server: progress, log messages, cancellation and input requests relayed to the client on its own transport, tasks at the home wrapping forwarded calls (Roadmap L17a; host-side tasks are L19), with security per event: signing, replay protection, residency on streamed events (L17b) | 5 | done (8.2.0) |
 | 7 | 8.4.0 | Per-user sign-in, access to prompts and resources, a hardened test suite | Roadmap X3 (prompts and data resources under the same allow/deny rules as tools), the Adversarial QA Plan's first automation (suite integrity and P0 attacks), Roadmap L18 (proxied MCP servers acting as each user: personal tokens, then OAuth; per-user sessions; the SAJHA Net connect relay), with GitHub and Atlassian as the first integrations | 6 | done (8.4.0) |
 | 8 | 8.8.0–8.11.0 | Tool health, quantitative planners, open data, business intelligence and reports | Schema defaults applied, broken tools fixed or removed, a live tool check, domain descriptions, generated guide tables (8.8.0); a quantitative workspace and planners that compute figures with units and lineage (8.9.0); verified open data sources in their tool folders (8.10.0); a metrics layer and BI tools (8.11.0); report definitions, formats and narration under a numbers check (8.11.0, with BI). Roadmap L21–L59 | 7 | done, in its wrap-up scope: 8.1 (8.8.0), 8.2 (8.9.0), 8.3 P1 (8.10.0), 8.4 and 8.5 cores (8.11.0); P2 and P3 in wave 16 (8.15.0); the rest of BI and reports descoped by the owner |
 | 9 | 8.12.0 | Platform depth | Ask SAJHA over MCP finished (X7), protocol gaps (X12), async provider paths (X9), federation carrying every MCP feature (L2), `service_with_user` and an approval rule for proxied writes (L20), workflow engine limits (L3), API Import multipart and pagination (L4) | 8 | done (8.12.0) |
@@ -76,6 +77,7 @@ streams, what each phase waits for, and its status.
 | 14 | 8.14.0 | Quantitative planners finished | Figure lineage on the Ask page and the `x-sajha-unit` output-schema keyword (L60); report delivery, the Studio Report creator, more flagships and PNG charts were descoped by the owner (2026-10-11) | 13 | done (8.14.0) |
 | 15 | — | Business intelligence finished | Descoped by the owner (2026-10-11): an MCP server is not a BI product; the shipped metric tools stay | — | dropped |
 | 16 | 8.15.0 | Open data P2 and P3 | CFTC, Eurostat and OECD, the statistics offices, BLS, BEA and EIA (L32–L35); hazards, research, news events, public spending (L36–L39), each source's terms checked again first | 15 | done (8.15.0): P2 built (cftc, eurostat, oecd, ons, statcan, abs, bls, bea, eia); P3 built (hazards without GDACS, research, gdelt without TV, us_spending) |
+| 17 | 8.16.0 (first release) | Streaming tools | Realtime feeds as governed tools ([Streaming Tools](Streaming%20Tools.md), Roadmap L61): a recipe for proxying streaming vendors' MCP servers under policy; a bounded event log on the `memory` and `redis` state backends, cursor reads, Kafka as a connection kind; the state view, digests, per-event governance and the Streams console pages; watches and hints; SQL over a window, Pulsar, federated feeds, Ask SAJHA | 16 | in progress: first release 8.16.0 (section 7d) |
 Wave 4 is a major version because it adds a new table (`sajhanet_api_keys`), new columns on
 `api_keys` and a new signed protocol surface; operators must apply schema changes on PostgreSQL by
 hand, as for every schema change.
@@ -335,12 +337,63 @@ Owner decision, 2026-10-11: releases pair the waves, one gate and drill per pair
 to 16 were cut into phases as each started; what each shipped is in section 2 and the CHANGELOG. The
 parts of L1, L6, L7 and L11 to L14 that were not built stay on the [Roadmap](Roadmap.md).
 
+## 7d. Wave 17: streaming tools
+
+**Status: in progress; the first release (8.16.0) shipped phases 17.0 B to 17.3 in the scope the table states; the rest is open.** Owner decision, 2026-11-30: build the design in
+[Streaming Tools](Streaming%20Tools.md) (Roadmap L61). The phases are ordered so that the parts no
+other streaming MCP server offers come first: governance over a vendor's own server, then a
+non-mutating Kafka read with a returned cursor, then current state and digests, then watches. The
+design note calls these phases S.0 to S.4. The wave may ship as two releases, the first after phase
+17.2; each release ends with the combined gate of section 9, a drill and a tag. Everything lands
+behind `streams.enabled` (off by default) and its per-feature switches, so nothing half-built is on.
+
+**Decisions that shape it.** The event log is on the `memory` and `redis` state backends only: no
+table, no schema file change, no operator step (a database log is Roadmap L62). Everything the
+subsystem keeps has a TTL. With `state.backend: database` the subsystem stays off, raises a system
+notice saying why, and the rest of SAJHA runs normally. Every feature has a configuration switch.
+The console manages topics, subscriptions, watches and the switches.
+
+| Phase | Streams, in parallel | Depends on | Status |
+|---|---|---|---|
+| 17.0 | A a tested recipe, policy pack and tutorial for proxying streaming vendors' MCP servers through Federation (redaction, approval for tools that are not read-only, audit, quotas) ‖ B the design reviewed against the code once more, glossary terms, the settings module and the "off with a reason" behaviour | wave 16 | B done (8.16.0); A open |
+| 17.1 | A state-store log operations on `memory` and `redis`, TTLs on everything ‖ B the streams package: model, signed cursor, service, source lease, the source base class and its registry keyed by kind, the internal and poll sources registered through it ‖ C one generic streaming tool class loaded by the tools registry from config files, and the shared tools as ordinary tool configs (read, close, list, list sources, describe), start positions, stop reasons, byte budgets, pipeline exemptions, lint ‖ D the `kafka` connection kind in Data Connectors: peek reads, registry decoding, masking per event; the first streaming tools | 17.0 | done (8.16.0), except Schema Registry decoding: a registry-encoded value is reported as such |
+| 17.2 | A materialized topics, the state view, digests, filters ‖ B the policy `stream` obligation, lifetime approval, read-time re-check, audit records and the transcript digest ‖ C metrics, spans, notices; the Streams console pages (overview, topics, subscriptions, settings) and the broker kinds on the Data Connectors page ‖ D long-poll with its caps on every transport; the benchmark | 17.1 | done (8.16.0), except the policy `stream` obligation and the benchmark; lifetime approval holds by construction (approval is asked at open; reads run the shared read tool) |
+| 17.3 | A stream and watch resources, hints on both eras ‖ B watches, their conditions, the task that follows a watch record, the Watches page ‖ C workflow hand-off, the polled market feed ‖ D client SDK helpers and the CLI | 17.2 | B and C done (8.16.0): watches with event and digest conditions, the Watches page, workflow hand-off, hints on the change bus; open: readable stream and watch resources, the watch as an MCP task, the polled market feed, SDK helpers and the CLI |
+| 17.4 | A SQL over a window, with its security review ‖ B the `pulsar` connection kind, Protobuf decoding ‖ C the federated resource source and the connector change feed ‖ D Ask SAJHA defaults, a planner example, evals; the documentation pass; stretch: a no-code path (a Studio creator or a Describe draft that writes a streaming tool config) | 17.3 | planned |
+| 17.5 | Combined gate, release, drill | 17.4 | planned |
+
+**Definition of done, every phase.** Besides the gates of section 9:
+
+- The owning guide is as-built for what the phase shipped: its "design, not built" banner is
+  narrowed to what is still unbuilt, its keys are in the Configuration Reference, its pages in
+  Architecture section 10 with `PAGE_HELP` entries, its routes in the API Reference.
+- **The tutorial and the help are verified against the built feature.** A draft tutorial exists for
+  phases 17.1 to 17.3 (enable streams with Redis, add a Kafka connection, enable a topic, open a
+  stream and read with cursors through a reconnect, arm a watch that starts a workflow, follow it in
+  the console and the audit, switch features off). It enters `docs/tutorials/` under the next free
+  number, with its help card, only in the phase that makes every one of its steps runnable, after
+  each step has been run as written. The help card of the guide loses its "Planned" badge when the
+  last phase ships.
+- Every feature switch is tested on and off, and the "off with a reason" behaviour on the
+  `database` backend is tested.
+
+**Wave-specific gates.**
+
+- Pluggability is preserved ([Streaming Tools](Streaming%20Tools.md#1a-pluggability-is-preserved)): with streams off, the registry's catalog and every existing tool behave exactly as before (a regression test); a new feed over an existing source kind is one config file; a source kind from a plugin loads with no change to core; no streaming tool or feed is hard-coded in Python.
+- A read leaves a broker unchanged (no committed offsets, no subscription), proved against a
+  single-node broker container in CI; no test reaches an external service.
+- A cursor read resumes on another worker after the first is stopped, on `redis`.
+- One source per topic and one fire per watch across workers.
+- No event payload appears in a log, the replay store or an audit record.
+- The stream benchmark's numbers are published in [Scaling and State](Scaling%20and%20State.md).
+- The adversarial cases for streams are in the [Adversarial QA Plan](Adversarial%20QA%20Plan.md) and automated.
+
 ## 8. After wave 5
 
 **Wave 6 (decided by the owner, 2026-10-07): protocol uniformity between servers, and its
 security.** Roadmap L17 (its row removed once built; host-side tasks, deferred by the owner, are
 [L19](Roadmap.md)): server to server speaks the same streaming MCP as client to
-server, so progress, partial results and cancellation reach the client as the remote work builds,
+server, so progress, log messages and cancellation reach the client as the remote work builds,
 over whatever transport the client chose (L17a); and the security that goes with it, per event
 (L17b). Both are in wave 6; it ships as its own release, 8.2.0.
 
@@ -391,6 +444,7 @@ L20) were placed in waves 9 to 12 (section 7c); X16, the TypeScript client, was 
 | Memory pressure under real load | The wave 2 soak test is a gate, not a follow-up |
 | SAJHA Net is a large surface (waves 4–5) | Split across two releases; the protocol-only core and contract tests come first; the conformance suite pins behaviour before other implementations exist |
 | Schema changes on PostgreSQL are manual | Every schema change is in both files, listed as an operator action, and printed by the upgrade helper from wave 1 |
+| Streaming tools (wave 17) stretch the state store and the thread pool | The log is its own state-store operation set with a length, an age and a TTL, on `memory` and `redis` only; the rate envelope is benchmarked and published; waiting reads are capped per worker; every feature can be switched off in configuration and, downward, from the console |
 | Scope creep from new ideas mid-wave | New ideas go to the Roadmap; a wave's scope changes only by the owner's decision, recorded here |
 
 ---

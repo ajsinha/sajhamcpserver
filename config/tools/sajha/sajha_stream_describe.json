@@ -1,0 +1,28 @@
+{
+  "name": "sajha_stream_describe",
+  "implementation": "sajha.streams.tool.SharedStreamTool",
+  "description": "Describes one streaming tool before you open it: its key arguments, key field, event schema, retention, the read modes you may use (and why others are refused), limits and freshness.\nReturns: available (false with a reason when streaming is off here), tool, modes, modes_refused, default_mode, retention, limits, topic_enabled, freshness, how.\nInputs (* required): tool* (from sajha_stream_list_sources).\nExample: {\"tool\": \"hazards_earthquakes_stream\"}",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "tool": {
+        "type": "string",
+        "description": "A streaming tool name."
+      }
+    },
+    "required": [
+      "tool"
+    ],
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+  },
+  "stream": {
+    "shared": "describe"
+  }
+}

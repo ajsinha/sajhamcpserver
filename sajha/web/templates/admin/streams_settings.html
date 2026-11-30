@@ -1,0 +1,51 @@
+{% extends "common/base.html" %}
+{# Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com #}
+{% set st_here = '/admin/streams/settings' %}
+{% block title %}{{ _('Settings - Streams - Admin - SAJHA MCP Server') }}{% endblock %}
+{% block extra_css %}{% include "admin/_sajhanet_mgmt_css.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid">
+  <div class="mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-toggles me-2" aria-hidden="true"></i>{{ _('Streams settings') }}</h1>
+    <small class="text-muted">{{ _('Every streams.* key: what configuration says and where it came from, any runtime override, and the value in effect. Configuration is the ceiling: here a feature can be switched off and a limit tightened, and restored, on every worker at once; never beyond what is configured.') }}</small>
+  </div>
+  {% include "admin/_streams_subnav.html" %}
+  {% if view.meta and view.meta.revision %}<p class="small sn-meta">{% trans r=view.meta.revision, by=view.meta.updated_by or '—' %}Overrides revision {{ r }}, last changed by {{ by }}.{% endtrans %}</p>{% endif %}
+  <section class="sn-box" aria-labelledby="s-k">
+    <h2 id="s-k">{{ _('Keys') }}</h2>
+    <div class="sn-body table-responsive">
+      <table class="sn-table">
+        <thead><tr><th scope="col">{{ _('Key') }}</th><th scope="col">{{ _('Configured') }}</th><th scope="col" class="opt">{{ _('From') }}</th>
+          <th scope="col">{{ _('Override') }}</th><th scope="col">{{ _('Effective') }}</th><th scope="col">{{ _('Change') }}</th></tr></thead>
+        <tbody>
+        {% for k in view.settings %}
+          <tr><td><code>{{ k.key }}</code>{% if k.restart %} <span class="st st-info">{{ _('restart') }}</span>{% endif %}</td>
+            <td>{{ k.configured }}</td><td class="opt sn-meta">{{ k.source }}</td>
+            <td>{% if k.override is not none %}<strong>{{ k.override }}</strong>{% else %}—{% endif %}</td>
+            <td>{{ k.effective }}</td>
+            <td>{% if k.overridable %}<div class="sn-actions">
+              {% if k.type == 'bool' %}
+                {% if k.configured and k.effective %}<button class="btn btn-sm btn-outline-secondary" type="button" data-st-action data-url="/api/streams/settings" data-body='{{ {"changes": {k.name: false}}|tojson }}'>{{ _('Switch off') }}</button>{% endif %}
+              {% else %}
+                <form class="d-flex gap-1" data-st-form data-url="/api/streams/settings" data-build="stSetForm" data-key="{{ k.name }}">
+                  <label class="visually-hidden" for="v-{{ loop.index }}">{{ k.key }}</label>
+                  <input class="form-control form-control-sm" style="max-width:7rem" type="number" id="v-{{ loop.index }}" name="value"
+                    {% if k.kind == 'max' %}max="{{ k.configured }}"{% else %}min="{{ k.configured }}"{% endif %} value="{{ k.effective }}">
+                  <button class="btn btn-sm btn-outline-secondary" type="submit">{{ _('Lower') if k.kind == 'max' else _('Raise') }}</button></form>
+              {% endif %}
+              {% if k.override is not none %}<button class="btn btn-sm btn-outline-success" type="button" data-st-action data-url="/api/streams/settings" data-body='{{ {"changes": {k.name: none}}|tojson }}'>{{ _('Restore') }}</button>{% endif %}
+            </div>{% else %}<span class="sn-meta">{{ _('configuration only') }}</span>{% endif %}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+<script nonce="{{ csp_nonce() }}">
+window.stSetForm = function(f){
+  const v = new FormData(f).get('value');
+  const c = {}; c[f.dataset.key] = Number(v);
+  return {changes: c};
+};
+</script>
+{% endblock %}

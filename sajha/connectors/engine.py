@@ -680,6 +680,9 @@ def run_view(conn: Connection, name: str, args: Dict[str, Any], tool: str = '') 
 
 def test(conn: Connection) -> Dict[str, Any]:
     """Connect, report the server version and the number of allowed tables (no cache)."""
+    if conn.family == 'stream':
+        from sajha.connectors import broker
+        return broker.test(conn)
     if conn.family != 'sql':
         from sajha.connectors import vector
         return vector.test(conn)

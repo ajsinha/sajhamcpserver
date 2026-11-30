@@ -1,0 +1,40 @@
+{% extends "common/base.html" %}
+{# Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com #}
+{% set st_here = '/admin/streams/subscriptions' %}
+{% block title %}{{ _('Subscriptions - Streams - Admin - SAJHA MCP Server') }}{% endblock %}
+{% block extra_css %}{% include "admin/_sajhanet_mgmt_css.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid">
+  <div class="mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-people me-2" aria-hidden="true"></i>{{ _('Stream subscriptions') }}</h1>
+    <small class="text-muted">{{ _('Who holds each open stream, how far behind the head its cursor is, and what it has been served. A force-close takes effect at once; the owner is told why at their next read.') }}</small>
+  </div>
+  {% include "admin/_streams_subnav.html" %}
+  {% if view.state == 'on' %}
+  <section class="sn-box" aria-labelledby="s-s">
+    <h2 id="s-s">{{ _('Open subscriptions') }}</h2>
+    <div class="sn-body table-responsive">
+      <table class="sn-table">
+        <thead><tr><th scope="col">{{ _('Stream') }}</th><th scope="col">{{ _('Owner') }}</th><th scope="col">{{ _('Tool and topic') }}</th>
+          <th scope="col" class="opt">{{ _('Age / idle') }}</th><th scope="col">{{ _('Cursor') }}</th><th scope="col" class="opt">{{ _('Served') }}</th><th scope="col">{{ _('Actions') }}</th></tr></thead>
+        <tbody>
+        {% for s in view.subscriptions %}
+          <tr><td><code class="sn-hash">{{ s.id }}</code><div class="sn-meta">{{ s.mode }}{% if s.source %} · {{ s.source }}{% endif %}</div></td>
+            <td>{{ s.owner }}</td>
+            <td><code>{{ s.tool }}</code><div class="sn-meta">{{ s.topic }}</div></td>
+            <td class="opt">{% trans a=((view.now - s.created) // 1)|int, i=((view.now - s.last_read) // 1)|int %}{{ a }} s / {{ i }} s{% endtrans %}</td>
+            <td>{% trans c=s.last_seq or 0, h=s.head, b=s.behind %}{{ c }} of {{ h }} ({{ b }} behind){% endtrans %}</td>
+            <td class="opt">{% trans r=s.reads, e=s.events, by=s.bytes %}{{ r }} reads, {{ e }} events, {{ by }} bytes{% endtrans %}</td>
+            <td>{% if s.closed %}<span class="st st-info">{{ _('closed') }}</span>{% else %}
+              <button class="btn btn-sm btn-outline-danger" type="button" data-st-action data-url="/api/streams/subscriptions/{{ s.id }}/close"
+                data-ask="{{ _('Reason the owner will see at their next read:') }}">{{ _('Force-close') }}</button>{% endif %}</td></tr>
+        {% else %}
+          <tr><td colspan="7" class="sn-meta">{{ _('No open subscriptions.') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

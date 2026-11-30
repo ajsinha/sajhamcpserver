@@ -28,6 +28,8 @@ def get_driver(kind: str) -> SQLDriver:
 
 
 def driver_installed(kind: str) -> bool:
+    if kind == 'kafka':
+        return installed('confluent_kafka')
     d = DRIVERS.get(kind)
     if d is None:
         return True                                # HTTP adapters need no package

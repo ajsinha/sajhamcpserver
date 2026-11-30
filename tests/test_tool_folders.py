@@ -88,7 +88,8 @@ def test_the_migrated_tree_registers_exactly_what_the_flat_layout_did(tmp_path, 
         seen[label] = ({n: json.dumps(c, sort_keys=True) for n, c in reg.tool_configs.items()},
                        sorted(reg.tools), dict(reg.tool_errors))
     assert seen['flat'] == seen['tree']
-    assert len(seen['tree'][1]) + len(reg.skipped_tools) == len(files)   # skipped: a "requires" module is missing
+    # skipped: a "requires" module is missing; held: a streaming tool config while streams are off
+    assert len(seen['tree'][1]) + len(reg.skipped_tools) + len(reg.stream_held) == len(files)
     assert not any(TOOLS.glob('*.json')), 'root leftovers: every shipped tool is in a folder'
 
 

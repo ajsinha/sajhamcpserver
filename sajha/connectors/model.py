@@ -27,13 +27,15 @@ KINDS: Dict[str, str] = {
     'sqlserver': 'sql', 'oracle': 'sql', 'snowflake': 'sql', 'bigquery': 'sql', 'databricks': 'sql',
     'sqlite': 'sql', 'duckdb': 'sql',
     'qdrant': 'search', 'elasticsearch': 'search', 'opensearch': 'search', 'weaviate': 'search', 'chroma': 'search',
+    # 'stream' kinds get list_topics/describe_topic/stream (docs/architecture/Streaming Tools.md §8)
+    'kafka': 'stream',
 }
 #: kinds that can sign in as each user through a connected account
 PER_USER_KINDS = ('snowflake', 'bigquery', 'databricks')
 FILE_KINDS = ('sqlite', 'duckdb')
 MASK_MODES = ('hide', 'null', 'redact', 'hash', 'partial', 'pii')
 VIEW_OPERATORS = ('eq', 'in', 'gte', 'lte', 'gt', 'lt', 'contains')
-TOOL_SWITCHES = ('list_tables', 'describe_table', 'query', 'search')
+TOOL_SWITCHES = ('list_tables', 'describe_table', 'query', 'search', 'stream')
 DISTANCES = ('cosine', 'l2', 'inner')
 
 _ID = re.compile(r'^[a-z][a-z0-9_]{0,39}$')
@@ -139,6 +141,15 @@ class Connection:
     @property
     def label(self) -> str:
         return self.title or self.id
+
+    def topic_allowed(self, topic: str) -> bool:
+        """A broker connection's topic allowlist (``allow.topics`` globs, minus ``allow.deny_tables``)."""
+        t = (topic or '').lower()
+        if not t or t.startswith('__'):               # broker-internal topics are never offered
+            return False
+        if any(fnmatch.fnmatchcase(t, p.lower()) for p in self.deny_tables):
+            return False
+        return any(fnmatch.fnmatchcase(t, p.lower()) for p in self.allow_tables)
 
     def tool_enabled(self, switch: str) -> bool:
         return bool(self.tools.get(switch, True))
@@ -420,7 +431,16 @@ def parse(raw: Any) -> Connection:
     allow = raw.get('allow') or {}
     if not isinstance(allow, dict):
         raise ConnectorConfigError('allow: expected {schemas, tables, deny_tables}')
-    _unknown(allow, ('schemas', 'tables', 'deny_tables'), 'allow')
+    _unknown(allow, ('schemas', 'tables', 'deny_tables', 'topics'), 'allow')
+    if KINDS[kind] == 'stream':
+        if not options.get('bootstrap_servers'):
+            raise ConnectorConfigError('options.bootstrap_servers: the broker addresses (host:port, ...) are required')
+        if allow.get('tables') or allow.get('schemas'):
+            raise ConnectorConfigError('allow: a broker connection allows topics (allow.topics), not tables')
+        # the topic allowlist: nothing is exposed until a topic (or glob) is named
+        allow = dict(allow, tables=_str_list(allow.get('topics'), 'allow.topics') or ['__none__'])
+    elif allow.get('topics'):
+        raise ConnectorConfigError('allow.topics: only broker connections (kind kafka) have topics')
     tools = raw.get('tools') or {}
     if not isinstance(tools, dict) or any(k not in TOOL_SWITCHES for k in tools):
         raise ConnectorConfigError(f'tools: switches from {", ".join(TOOL_SWITCHES)}')
@@ -462,8 +482,10 @@ def to_record(conn: Connection) -> Dict[str, Any]:
         'enabled': conn.enabled, 'options': {k: v for k, v in conn.options.items() if k != 'maximum_bytes_billed'},
         'secrets': dict(conn.secrets),
         'limits': {'max_rows': conn.max_rows, 'max_bytes': conn.max_bytes, 'timeout_seconds': conn.timeout_seconds},
-        'allow': {'schemas': list(conn.allow_schemas), 'tables': list(conn.allow_tables),
-                  'deny_tables': list(conn.deny_tables)},
+        'allow': ({'topics': [t for t in conn.allow_tables if t != '__none__'], 'deny_tables': list(conn.deny_tables)}
+                  if conn.family == 'stream' else
+                  {'schemas': list(conn.allow_schemas), 'tables': list(conn.allow_tables),
+                   'deny_tables': list(conn.deny_tables)}),
         'masking': [{'column': m.pattern, 'mode': m.mode} for m in conn.masking],
         'tools': dict(conn.tools), 'cache_ttl': conn.cache_ttl,
     }

@@ -2,6 +2,82 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
+## v8.16.0 (November 2026) — streaming tools, first release
+
+### Added
+
+- **Streaming tools** ([Streaming Tools](docs/architecture/Streaming%20Tools.md); Roadmap L61, wave 17 of the
+  Implementation Plan). Realtime feeds offered as ordinary, governed tools: a stream is server-side state
+  read with bounded tool calls. Off by default (`streams.enabled`); needs `state.backend` `memory` (one
+  worker) or `redis`. On `database` the subsystem stays off, raises `streams.backend_unsupported` and
+  keeps only the two discovery tools, which answer with the reason; on `redis` without
+  `SAJHA_STREAMS_CURSOR_SECRET` it stays off the same way (`streams.cursor_secret_missing`).
+  - **Tools stay pluggable.** A streaming tool is a config file in a tool folder with a `stream` block,
+    served by one generic class (`sajha.streams.tool.StreamingTool`) and loaded, hot-reloaded, enabled
+    and governed by the ordinary registry. The registry holds a streaming config back, with the reason,
+    while `streams.*` settings do not admit it, and re-admits it when they do. Source kinds are a
+    registry keyed by kind (`sajha/streams/sources/`), built-ins registered by the same call a plugin
+    uses, or named by dotted path in `stream.source.implementation`. With streams off, no stream
+    service, source or thread is loaded.
+  - **The state store gains an ordered log** (`log_append`, `log_read`, `log_bounds`, `log_delete`) on
+    `memory` (a bounded deque) and `redis` (Redis Streams, sequence numbers as entry ids), trimmed by
+    length and age, the whole log expiring after an idle TTL. Everything the subsystem keeps has a TTL.
+  - **Open, read, close.** Calling a streaming tool opens a subscription and returns `stream_id`, an
+    HMAC-signed cursor and a first result; `sajha_stream_read`, `_close`, `_list`, `_list_sources` and
+    `_describe` are shared tool configs. Modes: `state` (latest event per key, filter, order, row cap),
+    `digest` (count, min, max, mean, sum, change, OHLC, distinct, top-k, tumbling windows) and `events`.
+    Start positions (now, earliest, last N, seconds back, a time), byte budgets per event and result, a
+    `stop_reason` on every result, explicit gaps, long-poll waits capped per worker with progress
+    heartbeats, cross-worker wake-ups, one source per topic under a renewing lease with takeover.
+  - **Sources:** `poll` (any request/response tool, polled under a service identity allowed only that
+    tool), `internal` (SAJHA's change events) and `kafka`.
+  - **Kafka as a Data Connectors kind** (`kafka`; optional `confluent-kafka`): `<id>__list_topics`,
+    `<id>__describe_topic` and the streaming tool `<id>__stream`; a topic allowlist, masking of event
+    fields before storage, manual partition assignment and a throwaway group id so nothing is ever
+    committed (a test against a real broker checks the broker is unchanged). Peek topics read the tail
+    then the head while someone reads; materialized topics run with no reader.
+  - **Watches** (`sajha_stream_watch`): event and windowed-digest conditions in the policy condition
+    grammar, hold time, max fires and cooldown, a TTL; evaluated on the source-lease holder; a fire is
+    recorded, hinted and, with `streams.watches.workflow_handoff`, starts a workflow the owner owns.
+  - **Governance:** access re-checked on every read (a revoked role closes the stream), the wrapped
+    tool's access checked at open, `stream.open`/`stream.close` audit records with totals and a
+    transcript digest, watch create, fire, pause and delete audited, `streams.source_down:<topic>`.
+  - **Console:** Streams in the Admin menu: Overview, Topics (enable, retention and idle TTL within
+    ceilings, materialize, purge), Subscriptions (force-close with a reason), Watches and Settings
+    (every key's configured value, origin, override and effective value; switch off or tighten, and
+    restore, on every worker at once; never beyond configuration). The Data Connectors page gains the
+    `kafka` form and a topic browser. `/health` reports the streams state.
+  - Example tools: `hazards_earthquakes_stream` (polls the USGS tool) and `sajha_events_stream`.
+
+### Not yet built (wave 17, later phases)
+
+- The recipe for proxying streaming vendors' MCP servers, the policy `stream` obligation, Schema
+  Registry decoding, the benchmark, readable stream and watch resources, a watch as an MCP task, SDK and
+  CLI helpers, SQL over a window, Pulsar, the federated source, Ask SAJHA defaults. Across SAJHA Net
+  (L63) and A2A push (L64) are on the Roadmap.
+
+### Documentation
+
+- The Streaming Tools guide is as-built for what shipped; the Configuration Reference has the
+  `streams.*` keys, the API Reference the Streams routes, Data Connectors the `kafka` kind (§9.1),
+  Architecture the Streams pages; the glossary terms are no longer marked planned.
+- [Tutorial 55: Read a Kafka Topic as a Governed Stream](docs/tutorials/TUTORIAL_55_streaming_tools.md),
+  verified against a two-worker server on Redis and a Kafka broker, with its help card.
+- Streams across SAJHA Net: a design, not built (Streaming Tools section 15; Roadmap L63). Until it is
+  built, streaming and `sajha_stream_*` tools are left out of every net catalog, a stream call
+  forwarded from another instance is refused, and a poll source refuses another server's tool.
+
+### Fixed
+
+- **Documents that disagreed with the code** (the code was right in each case):
+  the MCP 2026-07-28 Compliance report said a 2025-11-25 Streamable HTTP session does not advertise
+  `resources.subscribe` and that its `GET /mcp` stream carries `list_changed` only; it advertises it
+  and carries `notifications/resources/updated` for the subscribed URIs, as the MCP Protocol Guide and
+  the 2025-11-25 report already said. The comment above `mcp.tasks` in `config/application.yml` said
+  tasks live in one process; records are shared, and durable in the database, with a shared state
+  backend. The Implementation Plan's wave 6 text said "partial results" are relayed between servers;
+  the signed event stream carries progress and log messages before the final answer.
+
 ## v8.15.1 (October 2026) — SAJHA's own temporary folder (app.tmp_dir) and a sweep of its leftovers
 
 ### Added

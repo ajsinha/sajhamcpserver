@@ -49,11 +49,23 @@ class _Replay:
         raise AssertionError(f'unrecorded request {url} {params}')
 
 
+#: the day the BIS recordings were made: a relative period ("last 12 months") must ask for the same
+#: start period the recording holds, whatever day the tests run
+RECORDED_ON = date(2026, 10, 11)
+
+
+class _RecordedDay(date):
+    @classmethod
+    def today(cls):
+        return RECORDED_ON
+
+
 def _replay(fixture):
     data = json.loads(fixture.read_text(encoding='utf-8'))
     tool, cfg = _tool(data['tool'])
     fake = _Replay(data['calls'])
-    with mock.patch.object(outbound, 'request', fake):
+    from sajha.tools.impl import bis_tools
+    with mock.patch.object(outbound, 'request', fake), mock.patch.object(bis_tools, 'date', _RecordedDay):
         out = tool.execute(data['arguments'])
     return out, cfg, fake
 

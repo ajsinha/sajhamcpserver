@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: SAJHA MCP Server console VERSION\n"
 "Report-Msgid-Bugs-To: ajsinha@gmail.com\n"
-"POT-Creation-Date: 2026-10-12 02:01-0400\n"
+"POT-Creation-Date: 2026-11-30 14:52-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -25,11 +25,11 @@ msgstr ""
 msgid "Skip to content"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:119 sajha/web/templates/landing.html:40
+#: sajha/web/templates/common/_nav.html:120 sajha/web/templates/landing.html:40
 msgid "Main"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:127 sajha/web/templates/landing.html:46
+#: sajha/web/templates/common/_nav.html:128 sajha/web/templates/landing.html:46
 msgid "Toggle navigation"
 msgstr ""
 
@@ -52,7 +52,7 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_dbquery.html:234
 #: sajha/web/templates/admin/studio/studio_home.html:334
 #: sajha/web/templates/admin/studio/studio_rest.html:297 sajha/web/templates/auth/login.html:67
-#: sajha/web/templates/common/_nav.html:109 sajha/web/templates/common/_nav.html:111
+#: sajha/web/templates/common/_nav.html:110 sajha/web/templates/common/_nav.html:112
 #: sajha/web/templates/common/base.html:58 sajha/web/templates/dashboard/dashboard.html:214
 #: sajha/web/templates/help/category.html:8 sajha/web/templates/help/comparison.html:12
 #: sajha/web/templates/help/glossary.html:9 sajha/web/templates/help/guide_view.html:12
@@ -157,8 +157,8 @@ msgstr ""
 
 #. page script
 #: sajha/web/static/js/landing.js:206 sajha/web/static/js/netring.js:268
-#: sajha/web/static/js/netring.js:273 sajha/web/templates/landing.html:96
-#: sajha/web/templates/landing.html:117
+#: sajha/web/static/js/netring.js:273 sajha/web/templates/admin/streams_watches.html:33
+#: sajha/web/templates/landing.html:96 sajha/web/templates/landing.html:117
 msgid "Pause"
 msgstr ""
 
@@ -505,7 +505,7 @@ msgstr ""
 #. page script
 #: sajha/web/templates/account/apikeys.html:81 sajha/web/templates/admin/admin_prompts.html:102
 #: sajha/web/templates/admin/apikeys_create.html:43 sajha/web/templates/admin/apikeys_view.html:37
-#: sajha/web/templates/admin/connectors.html:218 sajha/web/templates/admin/federation.html:256
+#: sajha/web/templates/admin/connectors.html:219 sajha/web/templates/admin/federation.html:256
 #: sajha/web/templates/admin/studio/studio_dbquery.html:270
 #: sajha/web/templates/admin/studio/studio_dbquery.html:576
 #: sajha/web/templates/admin/studio/studio_describe.html:232
@@ -750,7 +750,7 @@ msgid "Parameter Name"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:190
+#: sajha/web/templates/admin/connectors.html:191
 #: sajha/web/templates/admin/studio/studio_dbquery.html:565
 #: sajha/web/templates/admin/studio/studio_dbquery.html:566
 #: sajha/web/templates/admin/studio/studio_examples.html:169
@@ -948,7 +948,7 @@ msgstr ""
 #. page script
 #: sajha/web/static/js/credfile.js:45 sajha/web/templates/account/apikeys.html:48
 #: sajha/web/templates/admin/apikeys_list.html:66 sajha/web/templates/admin/apikeys_list.html:82
-#: sajha/web/templates/admin/apikeys_view.html:38 sajha/web/templates/admin/connectors.html:175
+#: sajha/web/templates/admin/apikeys_view.html:38 sajha/web/templates/admin/connectors.html:176
 #: sajha/web/templates/admin/federation.html:172
 #: sajha/web/templates/admin/studio/studio_describe.html:238
 #: sajha/web/templates/admin/system_monitor.html:256 sajha/web/templates/common/_nav.html:9
@@ -1090,6 +1090,8 @@ msgstr ""
 #: sajha/web/templates/admin/sajhanet_sponsored.html:20
 #: sajha/web/templates/admin/sajhanet_users.html:56
 #: sajha/web/templates/admin/server_connections.html:44
+#: sajha/web/templates/admin/streams_subscriptions.html:19
+#: sajha/web/templates/admin/streams_topics.html:19 sajha/web/templates/admin/streams_watches.html:22
 #: sajha/web/templates/admin/studio/studio_llm.html:75 sajha/web/templates/admin/tool_versions.html:56
 #: sajha/web/templates/ai/ai_settings.html:178 sajha/web/templates/prompts/prompt_create.html:151
 #: sajha/web/templates/tools/tools_list.html:96 sajha/web/templates/workflows/workflows.html:162
@@ -1321,7 +1323,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/static/js/credfile.js:66 sajha/web/templates/admin/admin_prompts.html:146
-#: sajha/web/templates/admin/admin_users.html:160 sajha/web/templates/admin/connectors.html:174
+#: sajha/web/templates/admin/admin_users.html:160 sajha/web/templates/admin/connectors.html:175
 #: sajha/web/templates/admin/credential_file.html:49 sajha/web/templates/admin/federation.html:250
 #: sajha/web/templates/admin/studio/studio_llm.html:662 sajha/web/templates/ai/ai_settings.html:271
 #: sajha/web/templates/prompts/prompt_detail.html:29 sajha/web/templates/prompts/prompt_detail.html:260
@@ -1331,7 +1333,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/static/js/credfile.js:67 sajha/web/templates/admin/admin_prompts.html:150
-#: sajha/web/templates/admin/apikeys_view.html:65
+#: sajha/web/templates/admin/apikeys_view.html:65 sajha/web/templates/admin/streams_watches.html:35
 #: sajha/web/templates/admin/studio/studio_api_import.html:439
 #: sajha/web/templates/admin/studio/studio_sharepoint.html:367
 #: sajha/web/templates/ai/conversations.html:116 sajha/web/templates/ai/conversations.html:136
@@ -1654,7 +1656,7 @@ msgid "More in"
 msgstr ""
 
 #. help catalog: reference
-#: sajha/web/templates/common/_nav.html:113 sajha/web/templates/common/base.html:58
+#: sajha/web/templates/common/_nav.html:114 sajha/web/templates/common/base.html:58
 #: sajha/web/templates/help/_help_footer.html:22 sajha/web/templates/help/glossary.html:5
 #: sajha/web/templates/help/glossary.html:9 sajha/web/templates/help/glossary.html:13
 #: sajha/web/templates/help/index.html:24
@@ -2000,7 +2002,7 @@ msgstr ""
 msgid "No terms match your search."
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:112 sajha/web/templates/common/base.html:58
+#: sajha/web/templates/common/_nav.html:113 sajha/web/templates/common/base.html:58
 #: sajha/web/templates/help/guide_view.html:13 sajha/web/templates/help/guides.html:4
 #: sajha/web/templates/help/guides.html:8
 msgid "Guides"
@@ -2046,7 +2048,7 @@ msgid "Tools and prompts"
 msgstr ""
 
 #. help catalog: tools
-#: sajha/web/templates/common/_nav.html:115 sajha/web/templates/help/help_tools.html:9
+#: sajha/web/templates/common/_nav.html:116 sajha/web/templates/help/help_tools.html:9
 #: sajha/web/templates/help/help_tools.html:13 sajha/web/templates/help/index.html:25
 msgid "Tool catalog"
 msgstr ""
@@ -2076,6 +2078,7 @@ msgstr ""
 #. page script
 #: sajha/web/static/js/credfile.js:53 sajha/web/static/js/workflows.js:316
 #: sajha/web/templates/admin/connections.html:90 sajha/web/templates/admin/sajhanet_keys.html:47
+#: sajha/web/templates/admin/streams_topics.html:13 sajha/web/templates/admin/streams_topics.html:24
 #: sajha/web/templates/help/help_tools.html:42 sajha/web/templates/net/_instance_admin.html:43
 msgid "enabled"
 msgstr ""
@@ -2222,7 +2225,7 @@ msgid "Run timeout (s)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:175 sajha/web/templates/admin/policies.html:95
+#: sajha/web/templates/admin/connectors.html:176 sajha/web/templates/admin/policies.html:95
 #: sajha/web/templates/admin/studio/studio_llm.html:164
 #: sajha/web/templates/admin/studio/studio_llm.html:320 sajha/web/templates/net/instance.html:59
 #: sajha/web/templates/reporting/report_library_detail.html:58
@@ -2351,9 +2354,9 @@ msgid "The workflow's steps and their dependencies"
 msgstr ""
 
 #: sajha/web/templates/admin/connectors.html:124 sajha/web/templates/admin/credential_file.html:52
-#: sajha/web/templates/admin/federation.html:162 sajha/web/templates/ai/ai_settings.html:167
-#: sajha/web/templates/composite/builder.html:76 sajha/web/templates/playground/playground.html:64
-#: sajha/web/templates/workflows/workflows.html:142
+#: sajha/web/templates/admin/federation.html:162 sajha/web/templates/admin/streams_topics.html:39
+#: sajha/web/templates/ai/ai_settings.html:167 sajha/web/templates/composite/builder.html:76
+#: sajha/web/templates/playground/playground.html:64 sajha/web/templates/workflows/workflows.html:142
 msgid "Save"
 msgstr ""
 
@@ -2365,7 +2368,8 @@ msgstr ""
 #: sajha/web/static/js/workflows.js:318 sajha/web/templates/admin/admin_tools.html:125
 #: sajha/web/templates/admin/admin_tools.html:347 sajha/web/templates/admin/admin_users.html:165
 #: sajha/web/templates/admin/apikeys_list.html:89 sajha/web/templates/admin/apikeys_view.html:58
-#: sajha/web/templates/admin/federation.html:261 sajha/web/templates/workflows/workflows.html:145
+#: sajha/web/templates/admin/federation.html:261 sajha/web/templates/admin/streams_topics.html:29
+#: sajha/web/templates/workflows/workflows.html:145
 msgid "Disable"
 msgstr ""
 
@@ -2957,7 +2961,7 @@ msgstr ""
 msgid "My API keys - SAJHA MCP Server"
 msgstr ""
 
-#: sajha/web/templates/account/apikeys.html:13 sajha/web/templates/common/_nav.html:164
+#: sajha/web/templates/account/apikeys.html:13 sajha/web/templates/common/_nav.html:165
 msgid "My API keys"
 msgstr ""
 
@@ -3165,7 +3169,7 @@ msgstr ""
 
 #: sajha/web/templates/account/connections.html:13
 #: sajha/web/templates/account/server_connections.html:17 sajha/web/templates/common/_nav.html:91
-#: sajha/web/templates/common/_nav.html:162
+#: sajha/web/templates/common/_nav.html:163
 msgid "Connected accounts"
 msgstr ""
 
@@ -3319,7 +3323,7 @@ msgstr ""
 #. help catalog: architecture
 #: sajha/web/templates/account/server_connect.html:13
 #: sajha/web/templates/account/server_connections.html:13 sajha/web/templates/common/_nav.html:92
-#: sajha/web/templates/common/_nav.html:163
+#: sajha/web/templates/common/_nav.html:164
 msgid "Server connections"
 msgstr ""
 
@@ -4189,107 +4193,115 @@ msgstr ""
 msgid "Long-running calls in flight"
 msgstr ""
 
-#: sajha/web/templates/admin/evals.html:27 sajha/web/templates/admin/tool_versions.html:27
+#: sajha/web/templates/admin/streams_overview.html:9 sajha/web/templates/common/_nav.html:102
+msgid "Streams"
+msgstr ""
+
 #: sajha/web/templates/common/_nav.html:102
+msgid "Realtime feeds: topics, subscriptions, watches, switches"
+msgstr ""
+
+#: sajha/web/templates/admin/evals.html:27 sajha/web/templates/admin/tool_versions.html:27
+#: sajha/web/templates/common/_nav.html:103
 msgid "Tool health"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:102
+#: sajha/web/templates/common/_nav.html:103
 msgid "Probes, test runs and the schema linter"
 msgstr ""
 
-#: sajha/web/templates/admin/tool_health.html:29 sajha/web/templates/common/_nav.html:103
+#: sajha/web/templates/admin/tool_health.html:29 sajha/web/templates/common/_nav.html:104
 msgid "Tool versions"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:103
+#: sajha/web/templates/common/_nav.html:104
 msgid "Canary, pins, rollback and sunset dates"
 msgstr ""
 
 #: sajha/web/templates/admin/evals.html:24 sajha/web/templates/admin/planner_routing.html:27
-#: sajha/web/templates/admin/tool_health.html:30 sajha/web/templates/common/_nav.html:104
+#: sajha/web/templates/admin/tool_health.html:30 sajha/web/templates/common/_nav.html:105
 msgid "Evals"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:104
+#: sajha/web/templates/common/_nav.html:105
 msgid "Golden questions for Ask SAJHA, per model and planner"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:105
+#: sajha/web/templates/common/_nav.html:106
 msgid "Planner routing"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:105
+#: sajha/web/templates/common/_nav.html:106
 msgid "Planners ranked from results: approve, roll back, bandit"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:106
+#: sajha/web/templates/common/_nav.html:107
 msgid "AI providers & models"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:106
+#: sajha/web/templates/common/_nav.html:107
 msgid "Provider credentials and model profiles"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:110
+#: sajha/web/templates/common/_nav.html:111
 msgid "Learn"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:111
+#: sajha/web/templates/common/_nav.html:112
 msgid "Every topic, by section, searchable"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:112
+#: sajha/web/templates/common/_nav.html:113
 msgid "Every guide, by folder"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:113
+#: sajha/web/templates/common/_nav.html:114
 msgid "Every term, defined once"
 msgstr ""
 
 #. help catalog: reference
-#: sajha/web/templates/common/_nav.html:114
+#: sajha/web/templates/common/_nav.html:115
 msgid "Reference"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:115
+#: sajha/web/templates/common/_nav.html:116
 msgid "What this server has loaded, by group"
 msgstr ""
 
 #. help catalog: reference
-#: sajha/web/templates/common/_nav.html:116
+#: sajha/web/templates/common/_nav.html:117
 msgid "About SAJHA"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:116
+#: sajha/web/templates/common/_nav.html:117
 msgid "What it is, and what it is running now"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:117
+#: sajha/web/templates/common/_nav.html:118
 msgid "How it compares"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:117
+#: sajha/web/templates/common/_nav.html:118
 msgid "Next to MCP frameworks, gateways and hosted platforms"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:152
+#: sajha/web/templates/common/_nav.html:153
 msgid "Your dashboard"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:159
+#: sajha/web/templates/common/_nav.html:160
 msgid "no roles"
 msgstr ""
 
-#: sajha/web/templates/auth/change_password.html:45 sajha/web/templates/common/_nav.html:161
+#: sajha/web/templates/auth/change_password.html:45 sajha/web/templates/common/_nav.html:162
 msgid "Change password"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:165
+#: sajha/web/templates/common/_nav.html:166
 msgid "Log out"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:169
+#: sajha/web/templates/common/_nav.html:170
 msgid "Sign in"
 msgstr ""
 
@@ -4450,10 +4462,12 @@ msgstr ""
 msgid "User Roles"
 msgstr ""
 
+#. page script
 #: sajha/web/templates/admin/admin_user_create.html:241 sajha/web/templates/admin/audit.html:68
 #: sajha/web/templates/admin/audit.html:74 sajha/web/templates/admin/connections.html:41
 #: sajha/web/templates/admin/connections.html:54 sajha/web/templates/admin/connectors.html:81
-#: sajha/web/templates/admin/policies.html:90 sajha/web/templates/admin/sajhanet_activity.html:42
+#: sajha/web/templates/admin/connectors.html:264 sajha/web/templates/admin/policies.html:90
+#: sajha/web/templates/admin/sajhanet_activity.html:42
 #: sajha/web/templates/admin/sajhanet_activity.html:52
 #: sajha/web/templates/admin/sajhanet_overview.html:240
 #: sajha/web/templates/admin/server_connections.html:30
@@ -5327,7 +5341,7 @@ msgstr ""
 #. page script
 #: sajha/web/static/js/credfile.js:45 sajha/web/templates/admin/apikeys_list.html:66
 #: sajha/web/templates/admin/apikeys_list.html:71 sajha/web/templates/admin/sajhanet_keys.html:42
-#: sajha/web/templates/net/_instance_admin.html:41
+#: sajha/web/templates/admin/streams_settings.html:18 sajha/web/templates/net/_instance_admin.html:41
 msgid "Key"
 msgstr ""
 
@@ -5335,7 +5349,9 @@ msgstr ""
 #: sajha/web/static/js/credfile.js:45 sajha/web/templates/admin/apikeys_create.html:37
 #: sajha/web/templates/admin/apikeys_list.html:49 sajha/web/templates/admin/apikeys_list.html:66
 #: sajha/web/templates/admin/apikeys_list.html:73 sajha/web/templates/admin/apikeys_view.html:36
-#: sajha/web/templates/admin/sajhanet_keys.html:42 sajha/web/templates/monitoring/usage.html:209
+#: sajha/web/templates/admin/sajhanet_keys.html:42
+#: sajha/web/templates/admin/streams_subscriptions.html:18
+#: sajha/web/templates/admin/streams_watches.html:21 sajha/web/templates/monitoring/usage.html:209
 #: sajha/web/templates/net/_instance_admin.html:41
 msgid "Owner"
 msgstr ""
@@ -5348,6 +5364,7 @@ msgstr ""
 #: sajha/web/templates/admin/sajhanet_overview.html:143
 #: sajha/web/templates/admin/sajhanet_sponsored.html:20
 #: sajha/web/templates/admin/sajhanet_tools.html:64 sajha/web/templates/admin/sajhanet_tools.html:78
+#: sajha/web/templates/admin/streams_overview.html:14 sajha/web/templates/admin/streams_watches.html:22
 #: sajha/web/templates/admin/tool_versions.html:56 sajha/web/templates/monitoring/usage.html:220
 #: sajha/web/templates/net/_instance_admin.html:41 sajha/web/templates/net/instances.html:51
 #: sajha/web/templates/net/instances.html:73
@@ -5365,6 +5382,7 @@ msgstr ""
 #: sajha/web/static/js/credfile.js:53 sajha/web/static/js/workflows.js:306
 #: sajha/web/static/js/workflows.js:316 sajha/web/templates/admin/connectors.html:167
 #: sajha/web/templates/admin/policies.html:51 sajha/web/templates/admin/sajhanet_keys.html:47
+#: sajha/web/templates/admin/streams_topics.html:13 sajha/web/templates/admin/streams_topics.html:24
 #: sajha/web/templates/admin/studio/studio_llm.html:660 sajha/web/templates/net/_instance_admin.html:43
 msgid "disabled"
 msgstr ""
@@ -5390,7 +5408,7 @@ msgid "End this block now."
 msgstr ""
 
 #. page script
-#: sajha/web/static/js/sajhanet.js:184 sajha/web/templates/admin/connectors.html:174
+#: sajha/web/static/js/sajhanet.js:184 sajha/web/templates/admin/connectors.html:175
 #: sajha/web/templates/admin/federation.html:251 sajha/web/templates/admin/sajhanet.html:169
 #: sajha/web/templates/admin/sajhanet_blocks.html:73
 #: sajha/web/templates/admin/sajhanet_settings.html:38
@@ -5436,7 +5454,8 @@ msgstr ""
 msgid "Traffic"
 msgstr ""
 
-#: sajha/web/templates/admin/apikeys_list.html:37 sajha/web/templates/net/_instance_tabs.html:3
+#: sajha/web/templates/admin/apikeys_list.html:37 sajha/web/templates/admin/streams_settings.html:15
+#: sajha/web/templates/net/_instance_tabs.html:3
 msgid "Keys"
 msgstr ""
 
@@ -5968,7 +5987,7 @@ msgstr ""
 msgid "MCP Methods"
 msgstr ""
 
-#: sajha/web/templates/dashboard/dashboard.html:179
+#: sajha/web/templates/admin/streams_overview.html:38 sajha/web/templates/dashboard/dashboard.html:179
 msgid "Health"
 msgstr ""
 
@@ -6059,7 +6078,7 @@ msgid "Parameters"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:232
+#: sajha/web/templates/admin/connectors.html:233
 #: sajha/web/templates/reporting/report_library_detail.html:39
 msgid "required"
 msgstr ""
@@ -6236,6 +6255,7 @@ msgstr ""
 #: sajha/web/templates/admin/_sajhanet_admission.html:21
 #: sajha/web/templates/admin/sajhanet_reviews.html:30
 #: sajha/web/templates/admin/sajhanet_snapshots.html:45
+#: sajha/web/templates/admin/streams_settings.html:18
 #: sajha/web/templates/admin/studio/studio_planners.html:135
 msgid "From"
 msgstr ""
@@ -6288,7 +6308,9 @@ msgstr ""
 msgid "Token for"
 msgstr ""
 
+#. page script
 #: sajha/web/templates/admin/_sajhanet_admission.html:43 sajha/web/templates/admin/connectors.html:75
+#: sajha/web/templates/admin/connectors.html:264
 #: sajha/web/templates/admin/sajhanet_certificates.html:36
 #: sajha/web/templates/admin/sajhanet_tools.html:61 sajha/web/templates/admin/sajhanet_tools.html:78
 msgid "Host"
@@ -6348,7 +6370,7 @@ msgid "When, who"
 msgstr ""
 
 #: sajha/web/templates/admin/_sajhanet_changes_table.html:4 sajha/web/templates/admin/evals.html:76
-#: sajha/web/templates/admin/planner_routing.html:87
+#: sajha/web/templates/admin/planner_routing.html:87 sajha/web/templates/admin/streams_settings.html:19
 msgid "Change"
 msgstr ""
 
@@ -6406,8 +6428,48 @@ msgstr ""
 msgid "SAJHA Net pages"
 msgstr ""
 
-#: sajha/web/templates/admin/_sajhanet_subnav.html:4
+#: sajha/web/templates/admin/_sajhanet_subnav.html:4 sajha/web/templates/admin/_streams_subnav.html:5
 msgid "Overview"
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:4
+msgid "Streams pages"
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:5 sajha/web/templates/admin/streams_topics.html:15
+msgid "Topics"
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:6
+msgid "Subscriptions"
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:6 sajha/web/templates/admin/streams_overview.html:20
+#: sajha/web/templates/admin/streams_watches.html:18 sajha/web/templates/admin/streams_watches.html:21
+msgid "Watches"
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:7
+msgid "Settings"
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:12
+msgid ""
+"Streaming tools are off (<code>streams.enabled: false</code>). Set it to true in "
+"<code>config/application.yml</code> (or <code>SAJHA_STREAMS_ENABLED=true</code>) and restart; "
+"nothing of the streaming subsystem runs or is offered until then."
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:14
+msgid "Streaming tools are enabled but cannot run here."
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:38
+msgid "Done. Reloading…"
+msgstr ""
+
+#: sajha/web/templates/admin/_streams_subnav.html:48
+msgid "Saved. Reloading…"
 msgstr ""
 
 #: sajha/web/templates/admin/admin_prompts.html:5
@@ -6549,6 +6611,7 @@ msgstr ""
 #: sajha/web/static/js/workflows.js:318 sajha/web/templates/admin/admin_tools.html:130
 #: sajha/web/templates/admin/admin_tools.html:350 sajha/web/templates/admin/admin_users.html:170
 #: sajha/web/templates/admin/apikeys_list.html:89 sajha/web/templates/admin/apikeys_view.html:58
+#: sajha/web/templates/admin/streams_topics.html:29 sajha/web/templates/admin/streams_topics.html:57
 #: sajha/web/templates/tools/tool_execute.html:194
 msgid "Enable"
 msgstr ""
@@ -6992,7 +7055,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/apikeys_list.html:60 sajha/web/templates/admin/audit.html:70
-#: sajha/web/templates/admin/connections.html:48 sajha/web/templates/admin/connectors.html:220
+#: sajha/web/templates/admin/connections.html:48 sajha/web/templates/admin/connectors.html:221
 #: sajha/web/templates/admin/sajhanet_keys.html:39 sajha/web/templates/admin/server_connections.html:37
 msgid "Filter"
 msgstr ""
@@ -7598,7 +7661,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/connectors.html:41 sajha/web/templates/admin/connectors.html:64
-#: sajha/web/templates/admin/connectors.html:282
+#: sajha/web/templates/admin/connectors.html:294
 msgid "Add connection"
 msgstr ""
 
@@ -7687,7 +7750,7 @@ msgid "More secret references (JSON)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:93 sajha/web/templates/admin/connectors.html:216
+#: sajha/web/templates/admin/connectors.html:93 sajha/web/templates/admin/connectors.html:217
 msgid "Max rows"
 msgstr ""
 
@@ -7714,7 +7777,8 @@ msgstr ""
 msgid "public, sales (empty: all)"
 msgstr ""
 
-#: sajha/web/templates/admin/connectors.html:103
+#. page script
+#: sajha/web/templates/admin/connectors.html:103 sajha/web/templates/admin/connectors.html:265
 msgid "Allowed tables (globs)"
 msgstr ""
 
@@ -8424,7 +8488,7 @@ msgstr ""
 msgid "Stop (kill switch)"
 msgstr ""
 
-#: sajha/web/templates/admin/planner_routing.html:142
+#: sajha/web/templates/admin/planner_routing.html:142 sajha/web/templates/admin/streams_watches.html:34
 msgid "Resume"
 msgstr ""
 
@@ -8682,7 +8746,8 @@ msgstr ""
 msgid "API key name"
 msgstr ""
 
-#: sajha/web/templates/admin/policies.html:96 sajha/web/templates/admin/studio/studio_llm.html:218
+#: sajha/web/templates/admin/policies.html:96 sajha/web/templates/admin/streams_overview.html:37
+#: sajha/web/templates/admin/studio/studio_llm.html:218
 msgid "Source"
 msgstr ""
 
@@ -10022,7 +10087,7 @@ msgid "Snapshot"
 msgstr ""
 
 #: sajha/web/templates/admin/sajhanet_snapshots.html:27
-#: sajha/web/templates/admin/system_monitor.html:221
+#: sajha/web/templates/admin/streams_topics.html:19 sajha/web/templates/admin/system_monitor.html:221
 msgid "Size"
 msgstr ""
 
@@ -10049,6 +10114,7 @@ msgstr ""
 
 #: sajha/web/templates/admin/sajhanet_snapshots.html:57
 #: sajha/web/templates/admin/sajhanet_snapshots.html:67
+#: sajha/web/templates/admin/streams_settings.html:36
 msgid "Restore"
 msgstr ""
 
@@ -10438,7 +10504,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/server_connections.html:74
-#: sajha/web/templates/admin/studio/studio_llm.html:75
+#: sajha/web/templates/admin/streams_topics.html:18 sajha/web/templates/admin/studio/studio_llm.html:75
 #: sajha/web/templates/admin/studio/studio_llm.html:126 sajha/web/templates/composite/builder.html:120
 msgid "Mode"
 msgstr ""
@@ -10453,6 +10519,398 @@ msgstr ""
 
 #: sajha/web/templates/admin/server_connections.html:79
 msgid "None configured."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:4
+msgid "Streams - Admin - SAJHA MCP Server"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:10
+msgid ""
+"Realtime feeds offered as governed tools: whether streaming runs here, the state backend, and "
+"every live topic with the worker running its source."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:15
+msgid "State backend"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:17
+msgid "Streaming tools"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:18
+#: sajha/web/templates/admin/streams_overview.html:34
+msgid "Live topics"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:19
+#: sajha/web/templates/admin/streams_subscriptions.html:15
+msgid "Open subscriptions"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:21
+msgid "Sources on this worker"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:25
+msgid "one worker"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:25
+msgid ""
+"The state backend is <code>memory</code>: streams are kept in this process only. Run one worker, "
+"or set <code>state.backend: redis</code> for several."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:28
+msgid "Open notices"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:37 sajha/web/templates/admin/streams_topics.html:18
+#: sajha/web/templates/admin/streams_topics.html:55
+msgid "Topic"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:37
+msgid "Source lease held by"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:38
+msgid "Events retained"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:38
+msgid "Last event"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:38
+msgid "Subscribers"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:43
+msgid "this worker"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:43
+msgid "nobody (stopped)"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:45
+#, python-format
+msgid "%(s)s s ago"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:47
+msgid "ok"
+msgstr ""
+
+#. page script
+#: sajha/web/static/js/sajhanet.js:167 sajha/web/static/js/sajhanet.js:193
+#: sajha/web/static/js/sajhanet.js:206 sajha/web/static/js/sajhanet.js:246
+#: sajha/web/static/js/sajhanet.js:269 sajha/web/static/js/sajhanet.js:282
+#: sajha/web/static/js/sajhanet.js:306 sajha/web/templates/admin/sajhanet.html:150
+#: sajha/web/templates/admin/sajhanet_tools.html:136 sajha/web/templates/admin/streams_overview.html:47
+msgid "error"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:47
+msgid "another worker"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:49
+msgid "No live topics: a topic comes alive when someone opens a stream over it or it is materialized."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_overview.html:56
+#, python-format
+msgid ""
+"How streams work, what agents see and every setting: <a "
+"href=\"/help/guides/Streaming%%20Tools.md\">Streaming Tools</a>."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:4
+msgid "Settings - Streams - Admin - SAJHA MCP Server"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:9
+msgid "Streams settings"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:10
+msgid ""
+"Every streams.* key: what configuration says and where it came from, any runtime override, and "
+"the value in effect. Configuration is the ceiling: here a feature can be switched off and a limit"
+" tightened, and restored, on every worker at once; never beyond what is configured."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:13
+#, python-format
+msgid "Overrides revision %(r)s, last changed by %(by)s."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:18
+msgid "Configured"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:19
+msgid "Override"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:19
+msgid "Effective"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:22
+msgid "restart"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:28
+msgid "Switch off"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:34
+msgid "Lower"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:34
+msgid "Raise"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_settings.html:37
+msgid "configuration only"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:4
+msgid "Subscriptions - Streams - Admin - SAJHA MCP Server"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:9
+msgid "Stream subscriptions"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:10
+msgid ""
+"Who holds each open stream, how far behind the head its cursor is, and what it has been served. A"
+" force-close takes effect at once; the owner is told why at their next read."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:18
+msgid "Stream"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:18
+msgid "Tool and topic"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:19
+msgid "Age / idle"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:19
+msgid "Cursor"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:19
+msgid "Served"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:25
+#, python-format
+msgid "%(a)s s / %(i)s s"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:26
+#, python-format
+msgid "%(c)s of %(h)s (%(b)s behind)"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:27
+#, python-format
+msgid "%(r)s reads, %(e)s events, %(by)s bytes"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/audit.html:113 sajha/web/templates/admin/streams_subscriptions.html:28
+msgid "closed"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:30
+msgid "Reason the owner will see at their next read:"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:30
+msgid "Force-close"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:32
+msgid "No open subscriptions."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:4
+msgid "Topics - Streams - Admin - SAJHA MCP Server"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:9
+msgid "Stream topics"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:10
+msgid ""
+"Every topic a streaming tool or broker connection offers: whether it serves, how much it keeps "
+"and for how long, and whether its source runs with no reader (materialized)."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:13
+#, python-format
+msgid ""
+"A topic without a record is %(d)s (<code>streams.topics.default_enabled</code>). Ceilings: at "
+"most %(me)s events and %(ma)s s of age retained (<code>streams.retention.*_limit</code>), and an "
+"idle TTL of at most %(ti)s s (<code>streams.ttl.topic_idle_seconds</code>)."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:18
+msgid "Serves"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:19
+msgid "Retention"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:25
+msgid "materialized"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:25
+msgid "peek"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:26
+#, python-format
+msgid "%(e)s events, %(a)s s"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:26
+#, python-format
+msgid "idle TTL %(i)s s"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:27
+#, python-format
+msgid "in %(n)s live"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:31
+#, python-format
+msgid ""
+"Materialize %(t)s? Its source will run with no reader and its data is then read once with the "
+"service identity; who sees it is decided by SAJHA roles and policy."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:31
+msgid "Stop materializing"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:31
+msgid "Materialize"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:32
+#, python-format
+msgid "Delete every retained event of %(t)s? Readers get a gap."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:32
+msgid "Purge"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:34
+msgid "Retention and TTL"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:36
+msgid "Max events"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:37
+msgid "Max age (s)"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:38
+msgid "Idle TTL (s)"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:42
+msgid "No topics yet."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:50
+msgid "Enable a topic by name"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:52
+msgid ""
+"These streaming tools name one topic per argument value (a broker connection names its topics "
+"<connection>/<topic>). Enable a topic by its full name; a broker topic must also be in the "
+"connection's allowlist."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:53
+msgid "connection"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:70
+msgid "Name a topic"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:4
+msgid "Watches - Streams - Admin - SAJHA MCP Server"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:9
+msgid "Stream watches"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:10
+msgid ""
+"Standing conditions over streams (\"wake me when\"): who armed each, what it watches, when it "
+"fired and what it handed off to. A watch is a standing side effect; pause or delete one here."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:14
+msgid ""
+"Watches are switched off (<code>streams.watches.enabled</code>): the watch tool is not offered "
+"and no watch fires."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:21
+msgid "Watch"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:22
+msgid "Fires"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:22
+msgid "Hands off to"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:30
+#, python-format
+msgid "last %(s)s s ago"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:35
+#, python-format
+msgid "Delete watch %(w)s?"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:36
+msgid "Fire history"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:39
+msgid "No watches."
 msgstr ""
 
 #: sajha/web/templates/admin/system_monitor.html:3
@@ -11250,7 +11708,7 @@ msgid "Studio creators"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:192 sajha/web/templates/admin/studio/_studio_nav.html:10
+#: sajha/web/templates/admin/connectors.html:193 sajha/web/templates/admin/studio/_studio_nav.html:10
 msgid "Describe"
 msgstr ""
 
@@ -14871,6 +15329,41 @@ msgid ""
 "and test a connection, browse its catalog, mask columns, build curated views."
 msgstr ""
 
+#. page help: admin_streams_page
+#: sajha/web/page_help.py
+msgid ""
+"Whether streaming tools run here (and why not), the state backend, and every live stream topic "
+"with the worker holding its source lease, its retained events, freshness and subscribers."
+msgstr ""
+
+#. page help: admin_streams_topics_page
+#: sajha/web/page_help.py
+msgid ""
+"Every stream topic: enable or disable it, set its retention and idle TTL within the configured "
+"ceilings, materialize it so its source runs with no reader, or purge its retained events."
+msgstr ""
+
+#. page help: admin_streams_subscriptions_page
+#: sajha/web/page_help.py
+msgid ""
+"Open stream subscriptions: who holds each, its tool and topic, how far its cursor is behind the "
+"head and what it has been served; force-close one with a reason its owner sees."
+msgstr ""
+
+#. page help: admin_streams_watches_page
+#: sajha/web/page_help.py
+msgid ""
+"Stream watches: the condition each watches, its owner, state, fires and workflow hand-off; pause,"
+" resume or delete one."
+msgstr ""
+
+#. page help: admin_streams_settings_page
+#: sajha/web/page_help.py
+msgid ""
+"Every streams.* key with its configured value and origin, the runtime override and the value in "
+"effect: switch features off or tighten limits on every worker, and restore them."
+msgstr ""
+
 #. page help: admin_policies_page
 #: sajha/web/page_help.py
 msgid ""
@@ -15349,6 +15842,30 @@ msgstr ""
 msgid ""
 "DAGs of tools, composites and Ask SAJHA steps; cron, webhook, file and event triggers; durable "
 "runs that resume after a crash, re-run from a step, publish as a tool."
+msgstr ""
+
+#. help catalog: architecture
+#: sajha/web/help_catalog.py
+msgid "Streaming Tools"
+msgstr ""
+
+#. help catalog: architecture
+#: sajha/web/help_catalog.py
+msgid ""
+"Realtime feeds (Kafka topics, polled tools, SAJHA's own events) as governed tools read with "
+"signed cursors: digests, a state view, watches, a switch for every feature and the Streams pages."
+msgstr ""
+
+#. help catalog: architecture
+#: sajha/web/help_catalog.py
+msgid "Streams admin"
+msgstr ""
+
+#. help catalog: architecture
+#: sajha/web/help_catalog.py
+msgid ""
+"Whether streaming runs here and why not; live topics and their sources, subscriptions, watches, "
+"topic retention and the feature switches."
 msgstr ""
 
 #. help catalog: architecture
@@ -16958,6 +17475,18 @@ msgid ""
 "result, the lint unit rule, and the Ask page lineage panel."
 msgstr ""
 
+#. help catalog: tutorials
+#: sajha/web/help_catalog.py
+msgid "55. Read a Kafka topic as a governed stream"
+msgstr ""
+
+#. help catalog: tutorials
+#: sajha/web/help_catalog.py
+msgid ""
+"Streams on with Redis, a kafka connection with masking, an enabled topic, cursor reads, the state"
+" view, a waiting read, a watch that starts a workflow, a gap, the console and the off switches."
+msgstr ""
+
 #. help catalog: connect
 #: sajha/web/help_catalog.py
 msgid "Clients and security"
@@ -18450,15 +18979,6 @@ msgid "Not forgotten: %(error)s"
 msgstr ""
 
 #. page script
-#: sajha/web/static/js/sajhanet.js:167 sajha/web/static/js/sajhanet.js:193
-#: sajha/web/static/js/sajhanet.js:206 sajha/web/static/js/sajhanet.js:246
-#: sajha/web/static/js/sajhanet.js:269 sajha/web/static/js/sajhanet.js:282
-#: sajha/web/static/js/sajhanet.js:306 sajha/web/templates/admin/sajhanet.html:150
-#: sajha/web/templates/admin/sajhanet_tools.html:136
-msgid "error"
-msgstr ""
-
-#. page script
 #: sajha/web/static/js/sajhanet.js:181
 msgid "configuration"
 msgstr ""
@@ -19282,11 +19802,6 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/audit.html:113
-msgid "closed"
-msgstr ""
-
-#. page script
-#: sajha/web/templates/admin/audit.html:113
 msgid "open"
 msgstr ""
 
@@ -19375,128 +19890,148 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/connectors.html:173
+msgid "Manage in Streams"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/connectors.html:174
 msgid "Add view"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:188
+#: sajha/web/templates/admin/connectors.html:189
 msgid "Loading the catalog…"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:190
+#: sajha/web/templates/admin/connectors.html:191
 #, python-format
 msgid "Tables of %(id)s"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:190
+#: sajha/web/templates/admin/connectors.html:191
 msgid "Table"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:190
+#: sajha/web/templates/admin/connectors.html:191
 msgid "Comment"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:193
+#: sajha/web/templates/admin/connectors.html:194
 msgid "The catalog is capped (connectors.catalog_max_tables)."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:199
+#: sajha/web/templates/admin/connectors.html:200
 msgid "Describing…"
-msgstr ""
-
-#. page script
-#: sajha/web/templates/admin/connectors.html:204
-#, python-format
-msgid "Catalog refreshed: %(n)s table(s)."
 msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/connectors.html:205
 #, python-format
+msgid "Catalog refreshed: %(n)s table(s)."
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/connectors.html:206
+#, python-format
 msgid "Remove connection %(id)s and its tools?"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:214
+#: sajha/web/templates/admin/connectors.html:215
 msgid "View name"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:215
+#: sajha/web/templates/admin/connectors.html:216
 msgid "Table or view"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:217
+#: sajha/web/templates/admin/connectors.html:218
 msgid "Order by (column [desc])"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:219
+#: sajha/web/templates/admin/connectors.html:220
 msgid "Columns to return (comma separated; empty: all that are not hidden)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:220
+#: sajha/web/templates/admin/connectors.html:221
 msgid "Filters (column, operators, required)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:221
+#: sajha/web/templates/admin/connectors.html:222
 msgid "Save view"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:223
+#: sajha/web/templates/admin/connectors.html:224
 msgid "Views"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:223
+#: sajha/web/templates/admin/connectors.html:224
 #, python-format
 msgid "Remove view %(name)s"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:230
+#: sajha/web/templates/admin/connectors.html:231
 msgid "column"
-msgstr ""
-
-#. page script
-#: sajha/web/templates/admin/connectors.html:230
-#, python-format
-msgid "Filter column %(n)s"
 msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/connectors.html:231
 #, python-format
+msgid "Filter column %(n)s"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/connectors.html:232
+#, python-format
 msgid "Operators %(n)s"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:245
+#: sajha/web/templates/admin/connectors.html:246
 msgid "Saving…"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:277 sajha/web/templates/admin/federation.html:305
+#: sajha/web/templates/admin/connectors.html:264
+msgid "Bootstrap servers"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/connectors.html:264
+msgid "SASL user"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/connectors.html:265
+msgid "Allowed topics (globs)"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/connectors.html:289 sajha/web/templates/admin/federation.html:305
 msgid "Connecting…"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:278
+#: sajha/web/templates/admin/connectors.html:290
 #, python-format
 msgid "Connected: %(version)s · %(n)s allowed table(s) · %(ms)s ms"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:289
+#: sajha/web/templates/admin/connectors.html:301
 msgid "Edit connection "
 msgstr ""
 

@@ -44,7 +44,9 @@ Every wave of the [Implementation Plan](Implementation%20Plan.md) is done or dro
 and 16 shipped (the last in 8.15.0, open data P2 and P3), and wave 15 (business intelligence
 finished) was dropped by the owner; the CHANGELOG has each release. Nothing is needed before the next
 release is cut. What is still open is below: L1, L6, L7, L11 to L14, and GDACS
-(L36, waiting for legal) in [section 4.3](#43-wave-8-placed). GDELT's TV tool is not a row: its
+(L36, waiting for legal) in [section 4.3](#43-wave-8-placed). One wave is in progress:
+wave 17, streaming tools (L61 in [section 3.2](#32-enhancements)), whose first release is 8.16.0; L62,
+L63 and L64 are its follow-ups. GDELT's TV tool is not a row: its
 upstream API has held no data since October 2024 ([Open Data Tools](Open%20Data%20Tools.md)). The
 rest of BI and reports was descoped (see [section 5](#5-decisions-needed)).
 
@@ -58,7 +60,9 @@ None open.
 
 ### 3.2 Enhancements
 
-None open.
+| ID | Item | Why it matters | Current state | Proposed approach | Size | Depends on |
+|---|---|---|---|---|---|---|
+| L61 | Streaming tools | Agents ask about live data (a Kafka or Pulsar topic, a polled feed, SAJHA's own events), and a model can only read what a bounded tool call returns | First release built (8.16.0): the event log on `memory` and `redis`, cursor reads, state view, digests, watches, the `poll`, `internal` and `kafka` sources, a switch for every feature and the Streams pages ([Streaming Tools](Streaming%20Tools.md)). Open: the vendor-server recipe, the policy `stream` obligation, Schema Registry decoding, the benchmark, readable stream and watch resources, a watch as an MCP task, SDK and CLI helpers, SQL over a window, Pulsar, the federated source, Ask SAJHA defaults | Wave 17 of the [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools): a bounded event log per topic on the `memory` and `redis` state backends, cursor reads, digests and a state view, watches, Kafka and Pulsar as connection kinds, a switch for every feature, and the Streams console pages | L | none |
 
 ---
 
@@ -80,6 +84,9 @@ None open.
 | L12 | SAJHA in the official MCP Registry | Clients and teams look for servers in the official registry | Signed plugins and the plugin catalog are built ([Security Model](../security/Security%20Model.md#plugins)); SAJHA itself is not listed in the official MCP Registry (https://registry.modelcontextprotocol.io, a preview since September 2025) | Publish a `server.json` for SAJHA's container image and its stdio entry (`sajha serve --stdio`) and register it | S | none |
 | L13 | One-click deployment templates (no hosted service, by decision) | Every hosted competitor in `/comparison` is chosen partly because nobody has to run it | No hosted service; the Helm chart and recipes for AWS, Hetzner and bare metal exist ([Kubernetes Deployment](../getting-started/Kubernetes%20Deployment.md), `deployment/README.md`) | First, one-click templates (Azure and Google Cloud recipes, a published Helm repository, a marketplace image); a hosted service is a business decision, and would need tenant isolation, which SAJHA does not have (see [section 6](#6-not-planned)) | L | none |
 | L14 | Console in other languages | Regulated and global users ask for it | Built: the translation framework, English only ([Architecture](Architecture.md) §10, "Languages"): gettext through Jinja, `_t()` in page scripts, `sajha.pot` kept current, `scripts/i18n.py`, language resolution among compiled catalogs. By the owner's decision no translation ships and there is no language picker | The translations themselves, if the owner decides to ship one: a catalog per language (`scripts/i18n.py init`), a way for a user to choose it, and wrapping the templates not yet in `TRANSLATED_TEMPLATES`; the glossary and guides stay English | M | none |
+| L63 | Streaming tools across SAJHA Net | A home instance's agents want a feed that another instance in the net hosts (its broker, its region, its data) | Not built, by decision: the first build does not export streaming tools over SAJHA Net, because a stream's log, subscription and cursor secret live on the instance that hosts it ([Streaming Tools](Streaming%20Tools.md#13-limits-of-this-design)) | A design first (owner's request), then: open forwarded to the host like any exported tool; a `stream_id` that names its host so the home routes read and close back to it; the host's signed cursor passed through unchanged; policy and audit at both ends; host loss ends the stream with a reason; stream hints over the net's signed event streams later | L | L61 |
+| L64 | Push to A2A agents when a watch fires | A2A agents (SAJHA's A2A answers are buffered) can only read streams with cursors | Not built: SAJHA's A2A surface returns one buffered answer; the A2A protocol's own SSE streaming and webhook push notifications are not implemented ([Streaming Tools](Streaming%20Tools.md#the-two-eras)) | A fired watch calls a registered A2A agent's push-notification webhook (signed, retried, audited); then A2A SSE streaming for long calls | M | L61 |
+| L62 | A stream event log on the `database` state backend | Deployments without Redis (SQLite on one host, PostgreSQL on several) cannot use streaming tools | Not built, by decision: the first build keeps the log on `memory` and `redis` only, so it adds no table and no operator step; with `state.backend: database` the streaming subsystem stays off and says why ([Streaming Tools](Streaming%20Tools.md#4-the-stream-event-log)) | A log table in both schema files with a janitor for length and age, applied by the operator on PostgreSQL as every schema change is; wake-ups arrive one poll interval late | M | L61 |
 
 ### 4.3 Wave 8 (placed)
 
@@ -106,6 +113,16 @@ the roadmap and build at the first opportunity") and placed them in wave 8 of th
 None open.
 
 Recorded decisions:
+
+- **Streaming tools (2026-11-30):** the design in [Streaming Tools](Streaming%20Tools.md) is approved
+  and placed as wave 17 (L61). The event log is on the `memory` and `redis` state backends only, with
+  no table, no schema change and no operator step (a database log is L62, later); everything the
+  subsystem keeps has a TTL; every feature has a configuration switch and the master switch is off by
+  default; the console gets pages to manage it; Kafka and Pulsar are connection kinds in Data
+  Connectors; one approval may cover a subscription's lifetime; results default to the state view or a
+  digest; a watch may start a workflow, with confirmation and one fire by default; market data is
+  polled from the existing provider tools only; there is no produce to a topic; the wave may ship as
+  two releases, the first after phase 17.2.
 
 - **Wave 8 (2026-10-11):** schema defaults are applied by default, with `tools.apply_schema_defaults`
   as a one-release off switch (L21); the UN sanctions list and GDACS stay off until legal approves;

@@ -368,6 +368,31 @@ PAGE_HELP: dict = {
         'terms': ['Data connector', 'Connection record', 'Statement guard', 'Read-only session', 'Schema catalog',
                   'Table allowlist', 'Column masking', 'Curated view', 'Secret reference'],
         'guide': 'Data Connectors.md'},
+    'admin_streams_page': {
+        'what': 'Whether streaming tools run here (and why not), the state backend, and every live stream topic with '
+                'the worker holding its source lease, its retained events, freshness and subscribers.',
+        'terms': ['Streaming tool', 'Stream topic', 'Stream source', 'Source lease', 'Stream event log', 'State store'],
+        'guide': 'Streaming Tools.md'},
+    'admin_streams_topics_page': {
+        'what': 'Every stream topic: enable or disable it, set its retention and idle TTL within the configured '
+                'ceilings, materialize it so its source runs with no reader, or purge its retained events.',
+        'terms': ['Stream topic', 'Stream event log', 'Materialized topic', 'Peek read', 'Configuration ceiling'],
+        'guide': 'Streaming Tools.md'},
+    'admin_streams_subscriptions_page': {
+        'what': 'Open stream subscriptions: who holds each, its tool and topic, how far its cursor is behind the head '
+                'and what it has been served; force-close one with a reason its owner sees.',
+        'terms': ['Stream subscription', 'Stream cursor', 'Stop reason', 'Audit log'],
+        'guide': 'Streaming Tools.md'},
+    'admin_streams_watches_page': {
+        'what': 'Stream watches: the condition each watches, its owner, state, fires and workflow hand-off; pause, '
+                'resume or delete one.',
+        'terms': ['Stream watch', 'Window digest', 'Stream hint', 'Workflow run'],
+        'guide': 'Streaming Tools.md'},
+    'admin_streams_settings_page': {
+        'what': 'Every streams.* key with its configured value and origin, the runtime override and the value in '
+                'effect: switch features off or tighten limits on every worker, and restore them.',
+        'terms': ['Configuration ceiling', 'Streaming tool', 'State view', 'Window digest'],
+        'guide': 'Streaming Tools.md'},
     'admin_policies_page': {
         'what': 'The policy files: rules evaluated before every tool call on every path, and a test bench that '
                 'answers "would this call be allowed?" without running it.',

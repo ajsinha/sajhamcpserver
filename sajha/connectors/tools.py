@@ -57,6 +57,11 @@ class ConnectorTool(BaseMCPTool):
             return vector.search(conn, args, tool=self.name)
         if op == 'list_collections':
             return vector.list_collections(conn, bool(args.get('refresh')), tool=self.name)
+        if op in ('list_topics', 'describe_topic'):
+            from sajha.connectors import broker
+            if op == 'list_topics':
+                return broker.list_topics(conn, args.get('pattern'), tool=self.name)
+            return broker.describe_topic(conn, args.get('topic'), tool=self.name)
         if op == 'describe_collection':
             return vector.describe_collection(conn, args.get('collection'), tool=self.name)
         raise ConnectorError(f'unknown connector operation {op!r}')

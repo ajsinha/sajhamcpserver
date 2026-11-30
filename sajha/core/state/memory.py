@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections import deque
 import time
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
@@ -22,9 +23,19 @@ logger = logging.getLogger(__name__)
 _SWEEP_EVERY = 2000
 
 
+class _Log:
+    __slots__ = ("events", "last_seq", "expires")
+
+    def __init__(self):
+        self.events: deque = deque()          # (seq, appended_at, json)
+        self.last_seq = 0
+        self.expires: Optional[float] = None
+
+
 class MemoryStateStore(StateStore):
     backend = "memory"
     shared = False
+    supports_log = True
 
     def __init__(self, prefix: str = "sajha:"):
         super().__init__(prefix)
@@ -32,6 +43,7 @@ class MemoryStateStore(StateStore):
         self._data: Dict[str, Tuple[str, Optional[float]]] = {}     # key -> (json, expires_at)
         self._windows: Dict[str, List[float]] = {}
         self._subs: Dict[str, List[MessageHandler]] = {}
+        self._logs: Dict[str, _Log] = {}
         self._writes = 0
 
     # -- helpers -----------------------------------------------------------
@@ -124,11 +136,14 @@ class MemoryStateStore(StateStore):
         with self._lock:
             keys = [k for k in self._data if k.startswith(prefix)]
             wkeys = [k for k in self._windows if k.startswith(prefix)]
+            lkeys = [k for k in self._logs if k.startswith(prefix)]
             for k in keys:
                 self._data.pop(k, None)
             for k in wkeys:
                 self._windows.pop(k, None)
-            return len(keys) + len(wkeys)
+            for k in lkeys:
+                self._logs.pop(k, None)
+            return len(keys) + len(wkeys) + len(lkeys)
 
     def count(self, prefix: str) -> Optional[int]:
         now = time.time()
@@ -157,6 +172,68 @@ class MemoryStateStore(StateStore):
             else:
                 self._windows.pop(key, None)
             return len(hits)
+
+    # -- ordered logs --------------------------------------------------------
+
+    def _live_log(self, key: str) -> Optional[_Log]:
+        log = self._logs.get(key)
+        if log is not None and log.expires is not None and log.expires <= time.time():
+            self._logs.pop(key, None)
+            return None
+        return log
+
+    def log_append(self, key: str, event: Any, max_len: int, max_age: Optional[float] = None,
+                   ttl: Optional[float] = None) -> int:
+        raw = dumps(event)
+        now = time.time()
+        with self._lock:
+            log = self._live_log(key)
+            if log is None:
+                log = self._logs[key] = _Log()
+            log.last_seq += 1
+            log.events.append((log.last_seq, now, raw))
+            limit = max(1, int(max_len))
+            while len(log.events) > limit:
+                log.events.popleft()
+            if max_age is not None:
+                cutoff = now - max_age
+                while log.events and log.events[0][1] < cutoff:
+                    log.events.popleft()
+            log.expires = self._exp(ttl)
+            self._writes += 1
+            if self._writes % _SWEEP_EVERY == 0:      # drop expired logs now and then
+                for k in [k for k, v in self._logs.items() if v.expires is not None and v.expires <= now]:
+                    self._logs.pop(k, None)
+            return log.last_seq
+
+    def log_read(self, key: str, after_seq: int, limit: int, max_age: Optional[float] = None) -> list:
+        cutoff = time.time() - max_age if max_age is not None else None
+        out = []
+        with self._lock:
+            log = self._live_log(key)
+            if log is None or limit <= 0:
+                return []
+            first = log.events[0][0] if log.events else 0
+            start = max(0, int(after_seq) - first + 1)   # seqs are contiguous inside the deque
+            for i in range(start, len(log.events)):
+                seq, at, raw = log.events[i]
+                if seq <= after_seq or (cutoff is not None and at < cutoff):
+                    continue
+                out.append((seq, at, raw))
+                if len(out) >= limit:
+                    break
+        return [(seq, at, loads(raw)) for seq, at, raw in out]
+
+    def log_bounds(self, key: str) -> Tuple[Optional[int], int]:
+        with self._lock:
+            log = self._live_log(key)
+            if log is None:
+                return None, 0
+            return (log.events[0][0] if log.events else None), log.last_seq
+
+    def log_delete(self, key: str) -> bool:
+        with self._lock:
+            return self._logs.pop(key, None) is not None
 
     # -- pub/sub -------------------------------------------------------------
 

@@ -288,6 +288,7 @@ class SajhaMCPServerWebApp:
         from sajha.routes.quality_routes import router as quality_router
         from sajha.routes.workflow_routes import router as workflow_router
         from sajha.routes.connectors_routes import router as connectors_router
+        from sajha.routes.streams_routes import router as streams_router
         from sajha.routes.notices_routes import router as notices_router
         from sajha.routes.openai_routes import router as openai_router
         from sajha.routes.conversations_routes import router as conversations_router
@@ -320,6 +321,7 @@ class SajhaMCPServerWebApp:
             quality_router,
             workflow_router,
             connectors_router,
+            streams_router,
             notices_router,
             openai_router,
             conversations_router,
@@ -882,6 +884,15 @@ class SajhaMCPServerWebApp:
         except Exception as e:
             logger.warning(f'  SAJHA Net: unavailable ({e})', exc_info=True)
 
+        # 4j. Streaming tools (streams.enabled, off by default; docs/architecture/Streaming Tools.md):
+        #     the registry gate, the "off with a reason" notices and the stream service. Never fails start-up.
+        try:
+            from sajha.streams.runtime import init_streams
+            _st = init_streams(tools_registry)
+            logger.info(f'  Streams: {_st["state"]}' + (f' ({_st["reason"]})' if _st['state'] == 'unavailable' else ''))
+        except Exception as e:
+            logger.warning(f'  Streams: unavailable ({e})', exc_info=True)
+
         # 5. Template globals
         self._register_template_globals()
 
@@ -928,6 +939,11 @@ class SajhaMCPServerWebApp:
             shutdown_snapshots()
         except Exception as e:
             logger.debug(f'snapshots shutdown: {e}')
+        try:
+            from sajha.streams.runtime import shutdown_streams
+            shutdown_streams()
+        except Exception as e:
+            logger.debug(f'streams shutdown: {e}')
         try:
             from sajha.workflows import shutdown_workflows
             shutdown_workflows()

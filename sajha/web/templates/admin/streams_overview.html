@@ -1,0 +1,58 @@
+{% extends "common/base.html" %}
+{# Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com #}
+{% set st_here = '/admin/streams' %}
+{% block title %}{{ _('Streams - Admin - SAJHA MCP Server') }}{% endblock %}
+{% block extra_css %}{% include "admin/_sajhanet_mgmt_css.html" %}{% endblock %}
+{% block content %}
+<div class="container-fluid">
+  <div class="mb-3">
+    <h1 class="h3 mb-0"><i class="bi bi-broadcast me-2" aria-hidden="true"></i>{{ _('Streams') }}</h1>
+    <small class="text-muted">{{ _('Realtime feeds offered as governed tools: whether streaming runs here, the state backend, and every live topic with the worker running its source.') }}</small>
+  </div>
+  {% include "admin/_streams_subnav.html" %}
+  <div class="sn-tiles">
+    <div class="sn-tile"><div class="k">{{ _('State') }}</div><div class="v"><span class="st st-{{ 'ok' if view.state == 'on' else ('warning' if view.state == 'unavailable' else 'info') }}">{{ view.state }}</span></div></div>
+    <div class="sn-tile"><div class="k">{{ _('State backend') }}</div><div class="v">{{ view.backend or '—' }}</div></div>
+    {% if view.state == 'on' %}
+    <div class="sn-tile"><div class="k">{{ _('Streaming tools') }}</div><div class="v">{{ view.counts.streaming_tools }}</div></div>
+    <div class="sn-tile"><div class="k">{{ _('Live topics') }}</div><div class="v">{{ view.counts.topics }}</div></div>
+    <div class="sn-tile"><div class="k">{{ _('Open subscriptions') }}</div><div class="v">{{ view.counts.subscriptions }}</div></div>
+    <div class="sn-tile"><div class="k">{{ _('Watches') }}</div><div class="v">{{ view.counts.watches }}</div></div>
+    <div class="sn-tile"><div class="k">{{ _('Sources on this worker') }}</div><div class="v">{{ view.counts.sources_here }}</div></div>
+    {% endif %}
+  </div>
+  {% if view.state == 'on' and view.per_process %}
+  <p class="small"><span class="st st-info">{{ _('one worker') }}</span> {% trans %}The state backend is <code>memory</code>: streams are kept in this process only. Run one worker, or set <code>state.backend: redis</code> for several.{% endtrans %}</p>
+  {% endif %}
+  {% if view.notices %}
+  <section class="sn-box" aria-labelledby="s-n"><h2 id="s-n">{{ _('Open notices') }}</h2><div class="sn-body">
+    <ul class="small mb-0">{% for n in view.notices %}<li><strong>{{ n.title }}</strong> — {{ n.detail }}</li>{% endfor %}</ul>
+  </div></section>
+  {% endif %}
+  {% if view.state == 'on' %}
+  <section class="sn-box" aria-labelledby="s-t">
+    <h2 id="s-t">{{ _('Live topics') }}</h2>
+    <div class="sn-body table-responsive">
+      <table class="sn-table">
+        <thead><tr><th scope="col">{{ _('Topic') }}</th><th scope="col">{{ _('Source') }}</th><th scope="col">{{ _('Source lease held by') }}</th>
+          <th scope="col">{{ _('Events retained') }}</th><th scope="col" class="opt">{{ _('Last event') }}</th><th scope="col">{{ _('Subscribers') }}</th><th scope="col" class="opt">{{ _('Health') }}</th></tr></thead>
+        <tbody>
+        {% for t in view.topics %}
+          <tr><td><code>{{ t.name }}</code><div class="sn-meta">{{ t.tool }}</div></td>
+            <td>{{ t.kind or '—' }}</td>
+            <td>{% if t.lease_holder %}<span class="sn-hash">{{ t.lease_holder }}</span>{% if t.here %} <span class="st st-self">{{ _('this worker') }}</span>{% endif %}{% else %}<span class="sn-meta">{{ _('nobody (stopped)') }}</span>{% endif %}</td>
+            <td>{{ t.size }}{% if t.last_seq %} <span class="sn-meta">({{ t.first_seq }}–{{ t.last_seq }})</span>{% endif %}</td>
+            <td class="opt">{% if t.lag_seconds is not none %}{% trans s=t.lag_seconds %}{{ s }} s ago{% endtrans %}{% else %}—{% endif %}</td>
+            <td>{{ t.subscribers }}</td>
+            <td class="opt">{% if t.health %}{% if t.health.ok %}<span class="st st-ok">{{ _('ok') }}</span>{% else %}<span class="st st-error">{{ _('error') }}</span> <span class="sn-meta">{{ t.health.error }}</span>{% endif %}{% else %}<span class="sn-meta">{{ _('another worker') if t.lease_holder else '—' }}</span>{% endif %}</td></tr>
+        {% else %}
+          <tr><td colspan="7" class="sn-meta">{{ _('No live topics: a topic comes alive when someone opens a stream over it or it is materialized.') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+  <p class="small">{% trans %}How streams work, what agents see and every setting: <a href="/help/guides/Streaming%20Tools.md">Streaming Tools</a>.{% endtrans %}</p>
+</div>
+{% endblock %}

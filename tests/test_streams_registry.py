@@ -1,0 +1,129 @@
+# Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com
+"""
+Streaming tools stay pluggable (docs/architecture/Streaming Tools.md §1A): they are ordinary tool
+configs loaded by the ordinary registry, held back while streams.* settings do not admit them, and
+with streams off the catalog and every other tool behave exactly as before.
+"""
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[1]
+HOME = 'zz_stream_tools'
+SHARED = ['sajha_stream_read', 'sajha_stream_close', 'sajha_stream_list', 'sajha_stream_list_sources',
+          'sajha_stream_describe']
+
+
+@pytest.fixture
+def reg(tmp_path, monkeypatch):
+    import sajha.core.storage as storage
+    from sajha.core import state as state_mod
+    from sajha.core.state.memory import MemoryStateStore
+    from sajha.streams import settings
+    from sajha.tools.tools_registry import ToolsRegistry
+    monkeypatch.setenv('SAJHA_CONFIG_TOOLS_DIR', HOME)
+    monkeypatch.setattr(storage, '_storage', storage.LocalStorageBackend(str(tmp_path)))
+    monkeypatch.setattr(ToolsRegistry, 'start_monitoring', lambda self: None)
+    monkeypatch.setattr(ToolsRegistry, 'start_retrying', lambda self: None)
+    monkeypatch.setattr(settings, 'overrides', lambda: {})
+    state_mod.set_state_store(MemoryStateStore())
+    base = tmp_path / HOME
+    (base / 'sajha').mkdir(parents=True)
+    (base / 'hazards').mkdir(parents=True)
+    for name in SHARED:
+        shutil.copy(REPO / 'config/tools/sajha' / f'{name}.json', base / 'sajha' / f'{name}.json')
+    shutil.copy(REPO / 'config/tools/hazards/hazards_earthquakes.json', base / 'hazards')
+    shutil.copy(REPO / 'config/tools/hazards/hazards_earthquakes_stream.json', base / 'hazards')
+    monkeypatch.setattr(ToolsRegistry, '_instance', None)
+    yield ToolsRegistry, base
+    state_mod.set_state_store(None)
+
+
+def test_streams_off_holds_every_stream_config(reg, monkeypatch):
+    cls, base = reg
+    monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'false')
+    r = cls()
+    assert 'hazards_earthquakes' in r.tools                        # ordinary tools load as always
+    assert not any(n.startswith('sajha_stream_') or n.endswith('_stream') for n in r.tools)
+    held = r.get_stream_held()
+    assert set(SHARED) | {'hazards_earthquakes_stream'} <= set(held)
+    assert all(v == 'streams.enabled is false' for v in held.values())
+    assert not r.tool_errors
+
+
+def test_streams_on_admits_them_and_switches_remove_them(reg, monkeypatch):
+    cls, base = reg
+    monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'true')
+    r = cls()
+    assert set(SHARED) <= set(r.tools) and 'hazards_earthquakes_stream' in r.tools
+    from sajha.streams.tool import StreamingTool
+    assert isinstance(r.tools['hazards_earthquakes_stream'], StreamingTool)
+    monkeypatch.setenv('SAJHA_STREAMS_SOURCES_POLL_ENABLED', 'false')
+    r.refresh_stream_gate()
+    assert 'hazards_earthquakes_stream' not in r.tools
+    assert r.get_stream_held()['hazards_earthquakes_stream'] == 'streams.sources.poll.enabled is off'
+    monkeypatch.setenv('SAJHA_STREAMS_SOURCES_POLL_ENABLED', 'true')
+    r.refresh_stream_gate()
+    assert 'hazards_earthquakes_stream' in r.tools and not r.get_stream_held()
+
+
+def test_a_new_feed_is_one_config_file(reg, monkeypatch):
+    cls, base = reg
+    monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'true')
+    r = cls()
+    cfg = json.loads((base / 'hazards' / 'hazards_earthquakes_stream.json').read_text())
+    cfg['name'] = 'hazards_big_quakes_stream'
+    cfg['inputSchema']['properties']['min_magnitude']['default'] = 6
+    (base / 'hazards' / 'hazards_big_quakes_stream.json').write_text(json.dumps(cfg))
+    r.rescan(changed=[f'{HOME}/hazards/hazards_big_quakes_stream.json'])
+    assert 'hazards_big_quakes_stream' in r.tools
+    r.disable_tool('hazards_big_quakes_stream')
+    assert not r.tools['hazards_big_quakes_stream'].enabled
+    (base / 'hazards' / 'hazards_big_quakes_stream.json').unlink()
+    r.rescan(deleted=[f'{HOME}/hazards/hazards_big_quakes_stream.json'])
+    assert 'hazards_big_quakes_stream' not in r.tools
+
+
+def test_database_backend_keeps_only_discovery_tools(reg, monkeypatch, tmp_path):
+    cls, base = reg
+    from sajha.core import state as state_mod
+    from sajha.core.state.database import DatabaseStateStore
+    db = DatabaseStateStore(url=f'sqlite:///{tmp_path}/s.db')
+    state_mod.set_state_store(db)
+    monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'true')
+    try:
+        r = cls()
+        present = {n for n in r.tools if n.startswith('sajha_stream_')}
+        assert present == {'sajha_stream_list_sources', 'sajha_stream_describe'}
+        assert 'hazards_earthquakes_stream' not in r.tools
+        out = r.tools['sajha_stream_list_sources'].execute({})
+        assert out['available'] is False and 'state.backend' in out['reason']
+    finally:
+        db.close()
+
+
+def test_streams_off_starts_no_service_thread():
+    """A fresh process that loads the whole catalog with streams off imports no stream service,
+    source or tool module and starts no streams thread."""
+    code = (
+        "import os, threading, sys\n"
+        "os.environ['SAJHA_STREAMS_ENABLED']='false'\n"
+        "from sajha.tools.tools_registry import ToolsRegistry\n"
+        "ToolsRegistry.start_monitoring=lambda self: None\n"
+        "ToolsRegistry.start_retrying=lambda self: None\n"
+        "r=ToolsRegistry()\n"
+        "from sajha.streams.runtime import init_streams\n"
+        "init_streams(r)\n"
+        "bad=[m for m in sys.modules if m.startswith('sajha.streams.') and m.split('.')[-1] not in ('settings','gate','runtime')]\n"
+        "threads=[t.name for t in threading.enumerate() if 'stream' in t.name]\n"
+        "print('BAD', bad, threads)\n"
+        "assert not bad and not threads, (bad, threads)\n"
+        "assert len(r.tools) > 100\n"
+    )
+    res = subprocess.run([sys.executable, '-c', code], cwd=str(REPO), capture_output=True, text=True, timeout=300)
+    assert res.returncode == 0, res.stdout[-2000:] + res.stderr[-3000:]

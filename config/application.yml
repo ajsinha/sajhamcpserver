@@ -11,7 +11,7 @@
 
 app:
   name: SAJHA MCP Server
-  version: 8.15.1
+  version: 8.16.0
   description: Model Context Protocol Server
   author: Ashutosh Sinha
   author_email: ajsinha@gmail.com       # shown with the copyright notice; SAJHA is proprietary (see LICENSE)
@@ -243,8 +243,10 @@ mcp:
   confirm_destructive_tools: false
   # Tasks extension io.modelcontextprotocol/tasks (SEP-2663), 2026-07-28 only.
   # A tool opts in with "execution": {"taskSupport": "optional" | "required"}
-  # in its config.  Tasks live in memory in this process (use one worker or
-  # sticky routing), scoped to the calling user.
+  # in its config.  Task records are scoped to the calling user and kept in the
+  # state store: this process's memory with state.backend: memory (one worker),
+  # shared by every worker and durable in the database with redis or database
+  # (state.tasks.durable; docs/architecture/Scaling and State.md).
   tasks:
     enabled: true
     ttl_ms: 3600000              # how long a task stays readable via tasks/get
@@ -898,6 +900,38 @@ connectors:
   require_sqlglot: false           # true: refuse caller SQL without the sqlglot parser
   audit_sql: false                 # true: SQL text in audit records (else its SHA-256)
   sync_on_startup: true
+
+# ── Streaming tools: realtime feeds as governed tools (off by default) ──
+# Every key: docs/getting-started/Configuration Reference.md#streaming-tools; design:
+# docs/architecture/Streaming Tools.md. Needs state.backend memory (one worker) or redis; with
+# redis set the cursor secret in SAJHA_STREAMS_CURSOR_SECRET (never here). [restart] keys need a
+# restart; the console (/admin/streams/settings) can switch the rest off or tighten them, never
+# beyond what is configured here.
+streams:
+  enabled: false                   # master switch [restart]
+  records_dir: config/streams      # topic records and runtime overrides (storage) [restart]
+  sources:
+    internal: {enabled: true}      # SAJHA's own events
+    poll: {enabled: true, min_interval_seconds: 5}   # any request/response tool, polled
+    kafka: {enabled: false}        # Kafka connections in Data Connectors (pip install confluent-kafka)
+    pulsar: {enabled: false}
+    federated: {enabled: false}
+    lease_ttl_seconds: 30          # one worker runs each topic's source [restart]
+    linger_seconds: 60             # keep a source this long after its last reader
+  modes: {events: true, digest: true, state: true}
+  long_poll: {enabled: true, max_wait_ms: 20000, max_waiting_reads: 16}
+  watches: {enabled: true, workflow_handoff: false, max_per_user: 20, max_ttl_seconds: 86400,
+            min_cooldown_seconds: 60, fire_history: 50}
+  sql: {enabled: false, max_rows: 200, timeout_seconds: 10}
+  hints: {enabled: true, min_interval_ms: 1000}
+  topics: {default_enabled: false, allow_materialize: true}   # a topic serves nothing until enabled
+  limits: {max_topics: 200, max_subscriptions: 1000, max_subscriptions_per_user: 20,
+           max_events_per_read: 200, max_result_bytes: 32768, max_event_bytes: 8192,
+           max_state_rows: 200, max_state_keys: 100000}
+  retention: {max_events: 5000, max_events_limit: 100000, max_age_seconds: 3600,
+              max_age_limit_seconds: 86400}
+  ttl: {subscription_idle_seconds: 900, subscription_max_seconds: 86400,
+        cursor_max_age_seconds: 86400, topic_idle_seconds: 3600, state_key_seconds: 86400}
 
 # ── Connected accounts: users link GitHub, Slack, Google, ... once; tools act as them ──
 # Every key: docs/getting-started/Configuration Reference.md#connected-accounts; design:

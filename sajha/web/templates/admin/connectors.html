@@ -170,6 +170,7 @@ function render(c){
   if(c.updated_at)h+=' · '+esc(c.updated_by?_t('updated %(when)s by %(who)s',{when:new Date(c.updated_at).toLocaleString(),who:c.updated_by}):_t('updated %(when)s',{when:new Date(c.updated_at).toLocaleString()}));
   h+='</div>'+(c.description?'<div class="cx-meta">'+esc(c.description)+'</div>':'')+(c.error?'<div class="cx-err">'+esc(c.error)+'</div>':'')+'</div>';
   h+='<div class="cx-actions">'+btn('browse',c.id,'<i class="bi bi-table" aria-hidden="true"></i> ' + _t('Browse'),'btn-outline-primary')+btn('refresh',c.id,'<i class="bi bi-arrow-repeat" aria-hidden="true"></i> ' + _t('Refresh catalog'),'btn-outline-secondary');
+  if((KINDS[c.kind]||{}).family==='stream')h+='<a class="btn btn-sm btn-outline-success" href="/admin/streams/topics?connection='+encodeURIComponent(c.id)+'"><i class="bi bi-broadcast" aria-hidden="true"></i> '+esc(_t('Manage in Streams'))+'</a>';
   if((KINDS[c.kind]||{}).family==='sql')h+=btn('view',c.id,'<i class="bi bi-funnel" aria-hidden="true"></i> ' + _t('Add view'),'btn-outline-success');
   h+=btn('edit',c.id,'<i class="bi bi-pencil" aria-hidden="true"></i> ' + _t('Edit'),'btn-outline-secondary')+btn('remove',c.id,'<i class="bi bi-trash" aria-hidden="true"></i> ' + _t('Remove'),'btn-outline-danger')+'</div></div>';
   h+='<div class="cx-body"><div class="cx-meta mb-1">' + _t('Tools') + '</div>'+((c.tools||[]).map(function(t){return '<span class="cx-chip'+(t.loaded?'':' off')+'">'+esc(t.name)+'</span>'}).join('')||'<span class="cx-meta">'+esc(_t('none'))+'</span>')+'</div>';
@@ -256,15 +257,26 @@ function kindChanged(){
   var show=function(cls,on){document.querySelectorAll(cls).forEach(function(e){e.style.display=on?'':'none'})};
   show('.k-net',!file&&!http);show('.k-file',file);show('.k-http',http);
   show('.k-vector',k==='pgvector'||http);show('.k-search',k==='pgvector'||http);show('.k-user',!!(KINDS[k]||{}).per_user);
+  // a broker connection (kind kafka): Host is the bootstrap servers, the allowlist names topics
+  var broker=fam==='stream';
+  ['fPort','fDb'].forEach(function(i){document.getElementById(i).parentNode.style.display=broker?'none':''});
+  var lab=function(i,t){var l=document.querySelector('label[for="'+i+'"]');if(l)l.textContent=t};
+  lab('fHost',broker?_t('Bootstrap servers'):_t('Host'));lab('fUser',broker?_t('SASL user'):_t('User'));
+  lab('fTables',broker?_t('Allowed topics (globs)'):_t('Allowed tables (globs)'));
+  document.getElementById('fHost').placeholder=broker?'broker1:9092,broker2:9092':'db.internal';
+  document.getElementById('fSchemas').parentNode.style.display=broker?'none':'';
 }
 function formData(){
   var k=v('fKind'), fam=family(k), opts=json('fOpts'), secrets=json('fSecrets');
   if(v('fHost'))opts.host=v('fHost');if(v('fPort'))opts.port=Number(v('fPort'));if(v('fDb'))opts.database=v('fDb');
   if(v('fUser'))opts.user=v('fUser');if(v('fPath'))opts.path=v('fPath');if(v('fUrl'))opts.url=v('fUrl');
-  if(v('fPw'))secrets[fam==='search'?'api_key':(k==='databricks'?'token':'password')]=v('fPw');
+  if(fam==='stream'){if(opts.host){opts.bootstrap_servers=opts.host;delete opts.host}
+    if(opts.user){opts.sasl_username=opts.user;delete opts.user}}
+  if(v('fPw'))secrets[fam==='search'?'api_key':(fam==='stream'?'sasl_password':(k==='databricks'?'token':'password'))]=v('fPw');
   var d={id:v('fId'),kind:k,title:v('fTitle'),description:v('fDesc'),enabled:document.getElementById('fEnabled').checked,options:opts,secrets:secrets,
     limits:{},allow:{schemas:list(v('fSchemas')),tables:list(v('fTables')),deny_tables:list(v('fDeny'))},masking:[],
     tools:{query:document.getElementById('fQuery').checked,search:document.getElementById('fSearch').checked}};
+  if(fam==='stream'){d.allow={topics:list(v('fTables')),deny_tables:list(v('fDeny'))};d.tools={}}
   if(v('fRows'))d.limits.max_rows=Number(v('fRows'));if(v('fBytes'))d.limits.max_bytes=Number(v('fBytes'));if(v('fTimeout'))d.limits.timeout_seconds=Number(v('fTimeout'));
   if(v('fCache'))d.cache_ttl=Number(v('fCache'));
   v('fMask').split('\n').forEach(function(l){var p=l.split('=');if(p.length===2&&p[0].trim())d.masking.push({column:p[0].trim(),mode:p[1].trim()})});
@@ -290,11 +302,12 @@ function editConn(id){
     var set=function(i,x){document.getElementById(i).value=(x==null?'':x)};
     var o=Object.assign({},d.options||{}), s=Object.assign({},d.secrets||{});
     set('fId',d.id);document.getElementById('fId').disabled=true;set('fKind',d.kind);set('fTitle',d.title);set('fDesc',d.description);
+    if(family(d.kind)==='stream'){o.host=o.bootstrap_servers;o.user=o.sasl_username;delete o.bootstrap_servers;delete o.sasl_username}
     ['host','port','database','user','path','url'].forEach(function(k,i){set(['fHost','fPort','fDb','fUser','fPath','fUrl'][i],o[k]);delete o[k]});
-    var pk=family(d.kind)==='search'?'api_key':(d.kind==='databricks'?'token':'password');set('fPw',s[pk]);delete s[pk];
+    var pk=family(d.kind)==='search'?'api_key':(family(d.kind)==='stream'?'sasl_password':(d.kind==='databricks'?'token':'password'));set('fPw',s[pk]);delete s[pk];
     set('fOpts',Object.keys(o).length?JSON.stringify(o):'');set('fSecrets',Object.keys(s).length?JSON.stringify(s):'');
     var l=d.limits||{};set('fRows',l.max_rows);set('fBytes',l.max_bytes);set('fTimeout',l.timeout_seconds);set('fCache',d.cache_ttl||'');
-    var a=d.allow||{};set('fSchemas',(a.schemas||[]).join(', '));set('fTables',(a.tables||[]).join(', '));set('fDeny',(a.deny_tables||[]).join(', '));
+    var a=d.allow||{};set('fSchemas',(a.schemas||[]).join(', '));set('fTables',(a.topics||a.tables||[]).join(', '));set('fDeny',(a.deny_tables||[]).join(', '));
     set('fMask',(d.masking||[]).map(function(m){return m.column+' = '+m.mode}).join('\n'));
     set('fVector',d.vector?JSON.stringify(d.vector):'');var u=d.auth||{};set('fProvider',u.provider);set('fScopes',(u.scopes||[]).join(' '));
     document.getElementById('fEnabled').checked=d.enabled!==false;var t=d.tools||{};

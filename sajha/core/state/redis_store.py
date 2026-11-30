@@ -53,6 +53,41 @@ redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', tonumber(ARGV[1]) - tonumber(ARG
 return redis.call('ZCARD', KEYS[1])
 """
 
+# Stream event log append (docs/architecture/Streaming Tools.md §4). KEYS: stream, sequence counter.
+# ARGV: event JSON, max length, age cutoff in ms (-1: none), ttl in ms (0: none), now in ms.
+# Entry ids are "0-<seq>" so a sequence number is the id; the counter (a hash, so the key/value
+# scan, which reads strings only, never sees it) outlives trimming.
+_LOG_APPEND = """
+local seq = redis.call('HINCRBY', KEYS[2], 'seq', 1)
+redis.call('XADD', KEYS[1], 'MAXLEN', ARGV[2], '0-' .. seq, 'd', ARGV[1], 't', ARGV[5])
+local cutoff = tonumber(ARGV[3])
+if cutoff >= 0 then
+  local done = false
+  while not done do
+    local batch = redis.call('XRANGE', KEYS[1], '-', '+', 'COUNT', 100)
+    if #batch == 0 then break end
+    for _, entry in ipairs(batch) do
+      local fields = entry[2]
+      local t = 0
+      for i = 1, #fields, 2 do
+        if fields[i] == 't' then t = tonumber(fields[i + 1]) end
+      end
+      if t >= cutoff then done = true break end
+      redis.call('XDEL', KEYS[1], entry[1])
+    end
+  end
+end
+local ttl = tonumber(ARGV[4])
+if ttl > 0 then
+  redis.call('PEXPIRE', KEYS[1], ttl)
+  redis.call('PEXPIRE', KEYS[2], ttl)
+else
+  redis.call('PERSIST', KEYS[1])
+  redis.call('PERSIST', KEYS[2])
+end
+return seq
+"""
+
 _GLOB = re.compile(r"([*?\[\]\\])")
 
 
@@ -65,9 +100,20 @@ def _px(ttl: Optional[float]) -> Optional[int]:
     return max(1, int(ttl * 1000)) if ttl is not None else None
 
 
+def _entry_seq(entry_id: str) -> int:
+    return int(str(entry_id).split("-", 1)[1])
+
+
+def _entry_fields(fields: Any) -> Dict[str, str]:
+    if isinstance(fields, dict):
+        return fields
+    return {fields[i]: fields[i + 1] for i in range(0, len(fields) - 1, 2)}
+
+
 class RedisStateStore(StateStore):
     backend = "redis"
     shared = True
+    supports_log = True
 
     def __init__(self, url: str, prefix: str = "sajha:", client: Any = None):
         super().__init__(prefix)
@@ -83,6 +129,7 @@ class RedisStateStore(StateStore):
         self._incr = self.r.register_script(_INCR)
         self._wadd = self.r.register_script(_WINDOW_ADD)
         self._wcount = self.r.register_script(_WINDOW_COUNT)
+        self._lappend = self.r.register_script(_LOG_APPEND)
         self._handlers: Dict[str, List[MessageHandler]] = {}
         self._hlock = threading.Lock()
         self._listener: Optional[threading.Thread] = None
@@ -180,6 +227,44 @@ class RedisStateStore(StateStore):
 
     def window_count(self, key: str, window: float) -> int:
         return int(self._wcount(keys=[self.k(key)], args=[repr(time.time()), repr(float(window))]))
+
+    # -- ordered logs (Redis Streams) ----------------------------------------
+
+    def _log_keys(self, key: str) -> Tuple[str, str]:
+        full = self.k(key)
+        return full, full + ":seq"
+
+    def log_append(self, key: str, event: Any, max_len: int, max_age: Optional[float] = None,
+                   ttl: Optional[float] = None) -> int:
+        now_ms = int(time.time() * 1000)
+        cutoff = now_ms - int(max_age * 1000) if max_age is not None else -1
+        return int(self._lappend(keys=list(self._log_keys(key)),
+                                 args=[dumps(event), max(1, int(max_len)), cutoff, _px(ttl) or 0, now_ms]))
+
+    def log_read(self, key: str, after_seq: int, limit: int, max_age: Optional[float] = None) -> list:
+        if limit <= 0:
+            return []
+        full, _ = self._log_keys(key)
+        cutoff = time.time() - max_age if max_age is not None else None
+        out = []
+        for entry_id, fields in self.r.xrange(full, min=f"0-{int(after_seq) + 1}", max="+", count=int(limit)):
+            f = _entry_fields(fields)
+            at = int(f.get("t", 0)) / 1000.0
+            if cutoff is not None and at < cutoff:
+                continue
+            out.append((_entry_seq(entry_id), at, loads(f.get("d"))))
+        return out
+
+    def log_bounds(self, key: str) -> Tuple[Optional[int], int]:
+        full, seq_key = self._log_keys(key)
+        pipe = self.r.pipeline(transaction=False)
+        pipe.xrange(full, min="-", max="+", count=1)
+        pipe.hget(seq_key, "seq")
+        first, last = pipe.execute()
+        return (_entry_seq(first[0][0]) if first else None), int(last or 0)
+
+    def log_delete(self, key: str) -> bool:
+        return bool(self.r.delete(*self._log_keys(key)))
 
     # -- pub/sub -------------------------------------------------------------
 

@@ -318,6 +318,22 @@ Written for someone who does *not* already know the field. Where a term has a ge
 | **Load shedding** (*federation*) | Refusing a call to an upstream at once, before anything is sent, when it already has `max_in_flight` calls running in this worker and its queue (`max_queue`) is full or the wait timed out: a retryable "at capacity" error that does not count against the breaker. |
 | **Upstream health view** | Each worker's view of each upstream (state, connections, latency, load, last error, breaker), published to the state store with a TTL (`fed:health:<upstream>:<worker>`); every worker reads all of them, shows them as the cluster-wide view and opens its breaker when a peer opened its own. |
 | **Federation store** | `FederationStore` (`sajha/federation/store.py`): one JSON document at `federation.state_path` holding the upstreams added on the admin page and every approval, read and written through the storage backend. |
+| **Streaming tool** | A registry tool with a `stream` config block (implementation `sajha.streams.tool.StreamingTool`) that offers a realtime feed: calling it opens a stream subscription and returns a handle, a stream cursor and a first bounded result; loaded, enabled and governed like any tool, and held back while `streams.*` settings do not admit it. |
+| **Stream source** | The code that produces a stream topic's events, one class per kind in a registry keyed by kind (pluggable like tools): SAJHA's own events (`internal`), a polled request/response tool (`poll`) or a Kafka topic (`kafka`); Pulsar and a proxied server's subscribable resource are planned. |
+| **Stream topic** | One feed instance, named by a streaming tool and the canonical form of its key arguments, shared by every subscriber. |
+| **Stream event log** | The bounded, ordered record of a stream topic's events in the state store, each with a sequence number, trimmed by length and age and deleted after an idle time; on the `memory` and `redis` backends only. |
+| **Stream subscription** | One caller's right to read a stream topic until it expires, identified by a `stream_id`; it holds identity, limits, counters and expiry, not the read position. |
+| **Stream cursor** | An opaque, HMAC-signed token naming a stream subscription and a position, returned by every read and passed back to continue; the client holds it, so a read resumes after a reconnect or on another worker. |
+| **Window digest** | Aggregates over a span of a stream event log (count, last, minimum, maximum, mean, change, top values) returned instead of raw events. |
+| **State view** | The latest event per key of a stream topic, kept as events arrive and queried with a filter and a mandatory row cap. |
+| **Stream watch** | A durable condition over a stream topic, evaluated on the worker holding its source lease, that when it holds records a fire, publishes a stream hint and can start a workflow run the watch's owner owns. |
+| **Source lease** | The renewing state-store lease under which exactly one worker runs a stream topic's source; another worker takes over within one TTL when the holder stops. |
+| **Peek read** | How a broker topic that is not materialized is read: its source runs only while someone reads it, starts from the last messages of each partition, is assigned partitions by hand and never commits or acknowledges anything. |
+| **Materialized topic** | A stream topic an administrator marked to be copied into the stream event log by a source that runs with no reader, so the state view, window digests and stream watches work on it. |
+| **Conflation** (*planned*) | Keeping only the latest event per key within an interval when events enter a stream event log. |
+| **Stop reason** | The field of every stream result that says why it ended: an event, row or byte limit, the wait elapsing, being caught up, a gap, a source error or cancellation. |
+| **Stream hint** | A `notifications/resources/updated` for a stream topic's or stream watch's resource URI (`sajha://streams/...`), rate-limited, telling a client there is news to read; coalesced, never the data itself. |
+| **Configuration ceiling** (*streams*) | The rule of the Streams settings page: configuration sets the most a feature or limit may be; an administrator may switch a feature off or tighten a limit at runtime, on every worker, and restore it, never go beyond what is configured. |
 
 ---
 

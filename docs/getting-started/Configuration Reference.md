@@ -1025,6 +1025,66 @@ by the Data Connectors page, `/admin/connectors`) holding only secret references
 | `connectors.audit_sql` | `false` | Put the SQL text (up to 4000 characters) in `connector.query` audit records; otherwise only its SHA-256. |
 | `connectors.sync_on_startup` | `true` | Regenerate every connection's tools at start-up (no database is opened). |
 
+## Streaming tools
+
+Reader: live `_get` through `sajha/streams/settings.py`, so `SAJHA_STREAMS_*` environment
+variables override the YAML. Keys marked **restart** are read when the service starts. The
+Settings page (`/admin/streams/settings`) can switch a **switch** off, lower a **max** and raise a
+**min** at runtime, on every worker at once, and restore it; never beyond configuration (the
+configuration ceiling). Streams need `state.backend` `memory` (one worker) or `redis`; on
+`database` they stay off with a notice. Kafka connections are records in Data Connectors (kind
+`kafka`). Design and behaviour: [Streaming Tools](../architecture/Streaming%20Tools.md).
+
+| Key | Default | Kind | Purpose |
+|-----|---------|------|---------|
+| `streams.enabled` | `false` | restart | Master switch. Off: no streaming tool, no `sajha_stream_*` tool, no service or thread; the pages say streams are off. |
+| `streams.cursor_secret` | `""` | restart | HMAC key of stream cursors; the same on every worker. Required with `state.backend: redis` (set `SAJHA_STREAMS_CURSOR_SECRET`, never in the file); with `memory` one is derived from the session secret. |
+| `streams.records_dir` | `config/streams` | restart | Storage-backend folder of the topic records (`topics.json`) and the runtime overrides (`settings.json`). |
+| `streams.sources.internal.enabled` | `true` | switch (off at runtime) | The `internal` source kind (SAJHA's own change events). |
+| `streams.sources.poll.enabled` | `true` | switch (off at runtime) | The `poll` source kind (any request/response tool, polled). |
+| `streams.sources.kafka.enabled` | `false` | switch (off at runtime) | The `kafka` source kind (Kafka connections in Data Connectors; needs `confluent-kafka`). |
+| `streams.sources.pulsar.enabled` | `false` | switch (off at runtime) | Reserved for the Pulsar kind (planned). |
+| `streams.sources.federated.enabled` | `false` | switch (off at runtime) | Reserved for the proxied-resource kind (planned). |
+| `streams.sources.poll.min_interval_seconds` | `5` | min (raise at runtime) | The shortest interval a poll source may use, whatever its config says. |
+| `streams.sources.lease_ttl_seconds` | `30` | restart | Source lease TTL: another worker takes a topic's source over within this long after its holder stops. |
+| `streams.sources.linger_seconds` | `60` | live | A source keeps running this long after its topic was last used. |
+| `streams.modes.events` | `true` | switch (off at runtime) | Raw events mode. |
+| `streams.modes.digest` | `true` | switch (off at runtime) | Window digest mode. |
+| `streams.modes.state` | `true` | switch (off at runtime) | State view mode (and keeping state views). |
+| `streams.long_poll.enabled` | `true` | switch (off at runtime) | Reads may wait for events (`wait_ms`); off: `wait_ms` is treated as zero. |
+| `streams.long_poll.max_wait_ms` | `20000` | max (lower at runtime) | The longest a read may wait. |
+| `streams.long_poll.max_waiting_reads` | `16` | max (lower at runtime) | Waiting reads per worker; past it a read returns at once with `retry_after_ms`. |
+| `streams.watches.enabled` | `true` | switch (off at runtime) | Stream watches and the `sajha_stream_watch` tool. |
+| `streams.watches.workflow_handoff` | `false` | switch (off at runtime) | A fired watch may start a workflow its owner owns. |
+| `streams.watches.max_per_user` | `20` | max (lower at runtime) | Armed or paused watches per user. |
+| `streams.watches.max_ttl_seconds` | `86400` | max (lower at runtime) | The longest a watch lives. |
+| `streams.watches.min_cooldown_seconds` | `60` | min (raise at runtime) | The least cooldown a watch that fires more than once must set. |
+| `streams.watches.fire_history` | `50` | live | Fires kept per watch. |
+| `streams.sql.enabled` | `false` | switch (off at runtime) | Reserved for SQL over a window (planned). |
+| `streams.sql.max_rows` | `200` | max (lower at runtime) | Reserved (planned). |
+| `streams.sql.timeout_seconds` | `10` | max (lower at runtime) | Reserved (planned). |
+| `streams.hints.enabled` | `true` | switch (off at runtime) | Publish stream hints (`notifications/resources/updated` for `sajha://streams/...`). |
+| `streams.hints.min_interval_ms` | `1000` | min (raise at runtime) | At most one hint per topic in this interval. |
+| `streams.topics.default_enabled` | `false` | live | A topic without a record serves; off (the default): an administrator enables each topic on the Topics page. |
+| `streams.topics.allow_materialize` | `true` | switch (off at runtime) | Topics may be materialized (sources running with no reader). |
+| `streams.limits.max_topics` | `200` | max (lower at runtime) | Live topics at once. |
+| `streams.limits.max_subscriptions` | `1000` | max (lower at runtime) | Open subscriptions on the server. |
+| `streams.limits.max_subscriptions_per_user` | `20` | max (lower at runtime) | Open subscriptions per user. |
+| `streams.limits.max_events_per_read` | `200` | max (lower at runtime) | Events in one result. |
+| `streams.limits.max_result_bytes` | `32768` | max (lower at runtime) | Bytes of one result. |
+| `streams.limits.max_event_bytes` | `8192` | max (lower at runtime) | Bytes of one event; larger values are stored as a marker with the original size and a preview. |
+| `streams.limits.max_state_rows` | `200` | max (lower at runtime) | Rows of one state view result. |
+| `streams.limits.max_state_keys` | `100000` | max (lower at runtime) | Keys a topic's state view keeps. |
+| `streams.retention.max_events` | `5000` | live | Events a topic keeps when neither its record nor its tool says. |
+| `streams.retention.max_events_limit` | `100000` | max (lower at runtime) | The most events any topic may keep. |
+| `streams.retention.max_age_seconds` | `3600` | live | Age of kept events when neither the record nor the tool says. |
+| `streams.retention.max_age_limit_seconds` | `86400` | max (lower at runtime) | The oldest any topic may keep. |
+| `streams.ttl.subscription_idle_seconds` | `900` | max (lower at runtime) | A subscription not read for this long is closed (audited, reason `ttl`). |
+| `streams.ttl.subscription_max_seconds` | `86400` | max (lower at runtime) | The longest any subscription lives. |
+| `streams.ttl.cursor_max_age_seconds` | `86400` | max (lower at runtime) | A cursor older than this is refused. |
+| `streams.ttl.topic_idle_seconds` | `3600` | max (lower at runtime) | A topic's whole log is deleted this long after its last use. |
+| `streams.ttl.state_key_seconds` | `86400` | max (lower at runtime) | A state view entry expires this long after its last event. |
+
 ## Studio: Describe a tool
 
 Reader: live `_get` (`sajha/studio/describe.py`), read on every use, so

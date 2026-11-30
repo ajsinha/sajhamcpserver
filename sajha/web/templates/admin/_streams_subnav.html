@@ -1,0 +1,52 @@
+{# Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com #}
+{# The Streams pages: one row of links (set st_here to the current path), the off-with-a-reason banner, and
+   the small action helper every page uses (data-st-action buttons post JSON with the page's CSRF token). #}
+<nav class="sn-subnav" aria-label="{{ _('Streams pages') }}">
+  {% for href, label in [('/admin/streams', _('Overview')), ('/admin/streams/topics', _('Topics')),
+                         ('/admin/streams/subscriptions', _('Subscriptions')), ('/admin/streams/watches', _('Watches')),
+                         ('/admin/streams/settings', _('Settings'))] %}
+  <a href="{{ href }}"{% if st_here == href %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>
+{% if view.state == 'off' %}
+<div class="alert alert-info small" role="status">{% trans %}Streaming tools are off (<code>streams.enabled: false</code>). Set it to true in <code>config/application.yml</code> (or <code>SAJHA_STREAMS_ENABLED=true</code>) and restart; nothing of the streaming subsystem runs or is offered until then.{% endtrans %}</div>
+{% elif view.state == 'unavailable' %}
+<div class="alert alert-warning small" role="alert"><strong>{{ _('Streaming tools are enabled but cannot run here.') }}</strong> {{ view.reason }}</div>
+{% endif %}
+<p class="small" data-st-status role="status" aria-live="polite"></p>
+<script nonce="{{ csp_nonce() }}">
+(function(){
+  const csrf = {{ csrf|tojson }};
+  const status = document.querySelector('[data-st-status]');
+  function say(msg, bad){ if(status){ status.textContent = msg; status.className = 'small ' + (bad ? 'sn-bad' : ''); } }
+  async function call(method, url, body){
+    const r = await fetch(url, {method, credentials:'same-origin',
+      headers:{'Content-Type':'application/json','X-CSRF-Token':csrf}, body: body ? JSON.stringify(body) : undefined});
+    let j = {}; try { j = await r.json(); } catch(e) {}
+    if(!r.ok || j.success === false){ throw new Error(j.error || ('HTTP ' + r.status)); }
+    return j;
+  }
+  window.stCall = call;
+  document.addEventListener('click', async function(ev){
+    const b = ev.target.closest('[data-st-action]');
+    if(!b) return;
+    ev.preventDefault();
+    if(b.dataset.confirm && !window.confirm(b.dataset.confirm)) return;
+    let body = b.dataset.body ? JSON.parse(b.dataset.body) : null;
+    if(b.dataset.ask){ const v = window.prompt(b.dataset.ask, ''); if(v === null) return; body = Object.assign(body || {}, {reason: v}); }
+    b.disabled = true;
+    try { await call(b.dataset.method || 'POST', b.dataset.url, body); say({{ _('Done. Reloading…')|tojson }}); setTimeout(() => location.reload(), 400); }
+    catch(e){ say(e.message, true); b.disabled = false; }
+  });
+  document.addEventListener('submit', async function(ev){
+    const f = ev.target.closest('form[data-st-form]');
+    if(!f) return;
+    ev.preventDefault();
+    const fn = window[f.dataset.build];
+    let payload; try { payload = fn ? fn(f) : Object.fromEntries(new FormData(f)); } catch(e){ say(e.message, true); return; }
+    const url = typeof payload.__url === 'string' ? payload.__url : f.dataset.url; delete payload.__url;
+    try { await call(f.dataset.method || 'POST', url, payload); say({{ _('Saved. Reloading…')|tojson }}); setTimeout(() => location.reload(), 400); }
+    catch(e){ say(e.message, true); }
+  });
+})();
+</script>

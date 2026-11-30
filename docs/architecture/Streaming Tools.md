@@ -1,0 +1,752 @@
+# SAJHA MCP Server — Streaming Tools
+
+> **Status: first release built (8.16.0).** The event log on `memory` and `redis`, cursor reads,
+> the state view, window digests, watches with workflow hand-off, the `internal`, `poll` and
+> `kafka` sources, Kafka as a Data Connectors kind, a switch for every feature and the Streams
+> console pages are built. Still to build, in the later phases of the streaming wave of the
+> [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools): the recipe for
+> proxying streaming vendors' MCP servers, the policy `stream` obligation, conflation, Schema
+> Registry decoding, readable stream and watch resources, a watch as an MCP task, SDK and CLI
+> helpers, SQL over a window (section 9), Pulsar, the federated source and the benchmark. Each
+> section says which parts are planned. Streams across SAJHA Net are a separate design
+> (section 15). Keys are in the
+> [Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools), routes
+> in the [API Reference](../protocol/API%20Reference.md), pages in [Architecture](Architecture.md)
+> section 10.
+
+This document owns the topic: how SAJHA offers realtime feeds (a Kafka or Pulsar topic, a
+polled public data source, SAJHA's own events, a proxied server's changing resource) as
+governed MCP tools, how an AI agent consumes them, how they are configured and switched off,
+and the console pages that manage them. The terms are in the [Glossary](../../GLOSSARY.md):
+Streaming tool, Stream source, Stream topic, Stream event log, Stream subscription, Stream
+cursor, Window digest, State view, Stream watch, Source lease, Peek read, Materialized topic,
+Conflation, Stop reason, Stream hint and Configuration ceiling.
+
+---
+
+## 1. The idea
+
+**A stream is server-side state with a cursor. A tool call stays a bounded request and
+response.**
+
+An AI agent is a loop: the model asks for a tool call, the client runs it, the result goes
+into the context. Between calls the model does not exist, so it cannot watch a socket, and
+MCP clients in general do not put notifications into a model's context as they arrive.
+SAJHA therefore does not push a feed at a model. It does five things:
+
+1. It keeps each feed in a bounded, ordered stream event log per stream topic, in the state
+   store, fed by one stream source that a single worker runs under a source lease.
+2. Callers consume it with stream cursors. Calling a streaming tool opens a stream
+   subscription and returns a handle, a cursor and a first result; a shared read tool returns
+   the next bounded result and the next cursor; a close tool ends it. The read position
+   travels in the cursor, signed, so the stateless 2026-07-28 path needs no per-consumer
+   server state to resume.
+3. It summarises on the server. The default answer is the state view (the latest event per
+   key, filtered, with a mandatory row cap) or a window digest, not raw events, and every
+   result is budgeted in bytes as well as in records.
+4. It offers stream watches: a durable condition over a topic that, when it fires, records the
+   fire, publishes a stream hint, and can start a workflow run (completing an MCP task is planned).
+5. It treats every push channel MCP has as a hint, never as the data path. Data always comes
+   from a bounded, governed, audited tool call.
+
+This shape works the same on both protocol eras, REST, A2A, stdio, Ask SAJHA and workflows,
+because all of them end in `BaseMCPTool.execute_with_tracking`
+(`sajha/tools/base_mcp_tool.py`). It survives three facts recorded in the
+[MCP Protocol Guide](../protocol/MCP%20Protocol%20Guide.md): the 2026-07-28 path has no
+stream resumption (a dropped stream is a cancelled request), that path has no
+server-to-client requests, and REST and A2A are buffered.
+
+### What MCP offers, and what each is used for here
+
+| MCP mechanism | Used as |
+|---|---|
+| `notifications/progress` on a streamed `tools/call` | Liveness while a read waits. Never a data channel: its fields are a number and a message |
+| Tasks extension (`tasks/get`, `tasks/cancel`, `notifications/tasks`), 2026-07-28 | A stream watch that outlives the call |
+| `resourceSubscriptions` on `subscriptions/listen` (2026-07-28); `resources/subscribe` and the session's `GET /mcp` stream (2025-11-25) | Stream hints: "this stream or watch has news, read it" |
+| MRTR elicitation | Confirmation before a costly stream is opened or a watch is armed |
+| A long call that streams until closed | Not used: it never returns a result, cannot resume and cannot be budgeted |
+| A new notification method, or data in progress messages | Not used: no standard client would see it |
+| WebSocket or a custom SSE endpoint as a data path for agents | Not used |
+
+---
+
+## 1A. Pluggability is preserved
+
+A hard constraint of this design: SAJHA's basic nature does not change. A tool is a JSON config
+that names an `implementation` class, the registry loads it with `importlib`, and plugins,
+Studio, Describe and federation add tools through that same registry. Streaming adds nothing
+beside it.
+
+**How a tool is loaded today** (`sajha/tools/tools_registry.py`): `ToolsRegistry.load_all_tools`
+reads every config under the tools directory; `load_tool_from_config` hands each to
+`register_tool_from_dict`, which resolves the `implementation` dotted path with
+`importlib.import_module`, instantiates the class with the config and calls `register_tool`.
+A config whose `requires` are not installed is skipped with a reason, not failed. `rescan` and
+the file monitor pick up added, changed and removed files; `enable_tool` and `disable_tool`
+switch one tool; `reload_all_tools` reloads everything. Plugins come in through
+`PluginManager.load_plugin` (`sajha/core/plugins.py`), which, after `validate` has checked the
+checksum and the publisher signature (`sajha/core/plugin_signing.py`;
+[Security Model](../security/Security%20Model.md) section 5), registers each JSON config in the
+plugin's tools folder through the same `register_tool_from_dict` and each `BaseMCPTool`
+subclass its Python files define through `register_tool`.
+
+**What streaming keeps, point by point.**
+
+- **A streaming tool is an ordinary tool.** It is one config file in a tool folder under
+  `config/tools/`, with the usual keys and one declarative `stream` block (source kind and its
+  settings, key field, modes, limits, TTLs). The same registry loads it by the same path. It
+  hot-reloads, is enabled and disabled per tool, and is under the same tool access rules,
+  policy, lint, test cases, probes and versions as any tool
+  ([Tool Quality](Tool%20Quality.md)).
+- **No feed is hard-coded in Python.** One generic implementation class serves every streaming
+  tool; which source it uses is decided by the config. Adding a feed over an existing source
+  kind is adding a config file and nothing else. The tools a broker connection generates are
+  config files too, written to the connection's tool folder as the SQL connectors' are.
+- **Any existing tool can become a stream source with no code change.** The poll source calls
+  a tool by name through the normal execution path on an interval and turns what is new in its
+  result into events, by an id path. The wrapped tool is not modified and does not know.
+- **Source kinds are pluggable the same way tools are.** A source is a class derived from one
+  base class, kept in a registry keyed by kind. The built-in kinds register through the same
+  call a third party uses; core has no list of kinds to edit. A third party adds a kind in
+  either of two ways that exist today for tools: name the class by dotted path in the tool's
+  `stream.source.implementation` (resolved with `importlib`, exactly as `implementation` is),
+  or ship it in a plugin, whose Python files `load_plugin` already executes and which register
+  the kind when loaded. A signed plugin's source is verified before it is loaded like the rest
+  of the package. A source kind whose driver is not installed is reported through `requires`
+  and the skipped-tools mechanism. As built: the base class is `StreamSource`
+  (`sajha/streams/sources/base.py`), the registry `register_source_kind` and `source_class`
+  (`sajha/streams/sources/__init__.py`); `internal`, `poll` and `kafka` register through it.
+- **The shared `sajha_stream_*` tools are normal tools**: config files in the `sajha` tool
+  folder (implementation `sajha.streams.tool.SharedStreamTool`, `"stream": {"shared": <role>}`),
+  loaded by the registry, each one able to be disabled. The registry asks the gate
+  (`sajha/streams/gate.py`) before it registers any config with a `stream` block; a refused one
+  is held back with its reason (`ToolsRegistry.get_stream_held`) and re-offered by
+  `refresh_stream_gate` whenever the settings change on any worker.
+- **With streams off, nothing changes.** The registry, the catalog and every existing tool
+  behave exactly as now; only the settings and gate modules of `sajha/streams/` are read (to
+  hold the stream configs back), and no service, source or thread is loaded. A regression test
+  holds this (section 14).
+- **A no-code path is a stretch goal**: a Studio creator or a Describe draft that writes a
+  streaming tool config for a poll source or an enabled broker topic. It is placed in the last
+  build phase of the wave and may slip; nothing else depends on it.
+
+A streaming tool config, complete:
+
+```json
+{
+  "name": "hazards_earthquakes_stream",
+  "implementation": "sajha.streams.tool.StreamingTool",
+  "description": "Opens a feed of new earthquakes at or above a magnitude. Returns a stream_id, a cursor and the first digest. Read more with sajha_stream_read; close with sajha_stream_close.",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {"type": "object", "properties": {
+    "min_magnitude": {"type": "number", "default": 4.5, "description": "Smallest magnitude to include."},
+    "mode": {"type": "string", "enum": ["digest", "events"], "default": "digest", "description": "Summary or raw events."}}},
+  "annotations": {"readOnlyHint": true, "openWorldHint": true},
+  "stream": {
+    "source": {"type": "poll", "tool": "hazards_earthquakes", "interval_seconds": 60,
+               "items": "$.events", "id": "$.id", "time": "$.time"},
+    "key": ["min_magnitude"],
+    "key_field": "$.id",
+    "modes": ["digest", "events"],
+    "retention": {"max_events": 5000, "max_age_seconds": 86400},
+    "read": {"max_events": 200, "max_bytes": 32768, "max_event_bytes": 8192, "max_wait_ms": 20000},
+    "digest": {"fields": {"magnitude": ["count", "max", "mean"], "place": ["top:5"]}},
+    "ttl": {"subscription_idle_seconds": 900}
+  }
+}
+```
+
+The shipped feeds are `config/tools/hazards/hazards_earthquakes_stream.json` (this shape, with a
+state view keyed by the earthquake id) and `config/tools/sajha/sajha_events_stream.json` (the
+`internal` source). The only Python a config refers to is the generic class and, through `type: poll`, the built-in poll
+source. A second feed over another tool is a copy of this file with a different name, wrapped
+tool and paths. A third-party source would replace `"type": "poll"` with its own kind, or add
+`"implementation": "acme_feeds.sources.AcmeSource"` inside `source`.
+
+---
+
+## 2. What it builds on
+
+Everything in this table existed before streaming and is reused.
+
+| Piece | Where | What streaming reuses |
+|---|---|---|
+| One execution path | `BaseMCPTool.execute_with_tracking` (`sajha/tools/base_mcp_tool.py`) | Policy, validation, breaker, metrics, usage ledger and audit for every read |
+| Per-call tool context | `sajha/core/mcp_tool_context.py` (`report_progress`, `is_cancelled`) | Heartbeats and cancellation for a waiting read |
+| Listen streams and the change bus | `sajha/core/mcp_modern.py`, `sajha/core/change_bus.py` | Stream hints on every worker and both eras |
+| Tasks | `sajha/core/mcp_tasks.py` (`RemoteTask`, `register_remote_handler`) | A watch task that follows a durable record, not a coroutine |
+| Signed client-held state | `sajha/core/mcp_mrtr.py` | The model for the signed cursor |
+| State store, leases, worker heartbeats | `sajha/core/state/`, `sajha/core/state/lease.py` ([Scaling and State](Scaling%20and%20State.md)) | Subscription and watch records, counters, the source lease, wake-ups between workers |
+| Workflows | `sajha/workflows/service.py` (`start_run` with an idempotency key) ([Workflows](Workflows.md)) | Where a fired watch hands off |
+| Policy, approvals, redaction | `sajha/policy/engine.py`, `sajha/policy/approvals.py`, `sajha/policy/redact.py` ([Policy and Audit](Policy%20and%20Audit.md)) | Governance of open and of every read |
+| Audit chain and SIEM export | `sajha/audit/chain.py`, `sajha/audit/tool_calls.py`, `sajha/audit/sinks.py` | Evidence of what a caller was given |
+| Data connectors | `sajha/connectors/` ([Data Connectors](Data%20Connectors.md)) | Connection records, secret references, masking and the admin page, extended with broker kinds |
+| Federation subscriptions | `sajha/federation/manager.py` (`watch`, `release`) ([Federation](Federation.md)) | A proxied server's `resources/updated` as a stream source |
+| System notices | `sajha/notices/` ([System Notices](System%20Notices.md)) | Saying why streams are off, a source is down or a topic lags |
+
+Built for streaming: the ordered log of the state store (section 4), the stream service
+(`sajha/streams/service.py`), the Kafka connection kind (`sajha/connectors/broker.py`) and its
+source. Still missing: a shipped tool that declares task support, and a way for a registry tool to
+wait without holding a thread (a waiting read holds one; section 5 caps them).
+
+---
+
+## 3. The tool contract
+
+A streaming tool is an ordinary registry tool with one more config block, in the style of
+`llm`, `execution` and `_meta.ui`; section 1A has a complete example and says how it is
+loaded. There is no parallel registry. The `stream` block is declarative: `source` (the kind,
+or a dotted `implementation`, and that kind's settings), `key` (the arguments that name the
+topic), `key_field` (the event field the state view is keyed by), `event_schema`, `conflate`,
+`modes`, `retention`, `read` limits, `digest` fields and `ttl`, plus `topic` (the base name an
+administrator manages; a template over the key arguments such as `"orders/{topic}"`) and `mask`
+(field paths replaced before storage). `conflate` is planned.
+
+Rules:
+
+- **Calling the streaming tool is "open".** It validates arguments, joins the topic, creates a
+  subscription and returns the handle with a first result. One call gives a useful answer.
+- **A few shared tools do the rest**, so the catalog does not grow with every feed:
+
+  ```
+  sajha_stream_read           next result for a subscription, from a cursor
+  sajha_stream_close          end a subscription
+  sajha_stream_list           the caller's open subscriptions
+  sajha_stream_list_sources   the streaming tools and topics the caller may use
+  sajha_stream_describe       schema, key, retention, modes the caller may use (and why not), freshness
+  sajha_stream_watch          arm, list, pause or delete a watch
+  sajha_stream_sql            one read-only SELECT over a subscription's window (section 9; planned)
+  ```
+
+  Descriptions state the order: list, describe, then open.
+- **Bounds are mandatory.** A `stream` block without `retention` and `read.max_events` and
+  `read.max_bytes` does not load (`validate_block` in `sajha/streams/tool.py`; the tool is listed
+  among the tool errors with the reason), and no value may exceed the limits in configuration
+  (section 10).
+- **Reading never changes the source.** Every streaming tool must declare `readOnlyHint: true`
+  or it does not load; a test against a real broker proves the broker is unchanged after reads.
+- **No output cache.** A streaming tool with `cache_ttl` does not load.
+- **Delivery is at-least-once, ordered per topic.** Events carry a sequence number, the
+  source time, the ingest time, the source's id when it has one, and the data.
+
+### Source kinds
+
+| Kind | What it does | Notes |
+|---|---|---|
+| internal | SAJHA's own change events from the change bus, every worker's: tool and prompt catalog changes, resources and resource updates (`stream.source.kinds`, `uri_prefix`); stream hints themselves are never streamed | No external dependency. Workflow runs, notices and tool health as events are planned |
+| poll | Calls an existing request/response tool on an interval and turns new items into events, by an id path (`tool`, `interval_seconds`, `items`, `id`, `time`, `arguments`) | Runs the tool through its normal path as the service identity `service:streams`, allowed that one tool only, so its outbound guard, credentials, breaker, rate limit and audit apply; the interval is never below `streams.sources.poll.min_interval_seconds` and respects the provider's terms ([Open Data Tools](Open%20Data%20Tools.md)). A proxied tool (another server's) is refused. Opening a poll stream needs access to the wrapped tool too |
+| kafka | A broker topic, through a connection in Data Connectors | Section 8 |
+| pulsar (planned) | A Pulsar topic, the same way | Section 8 |
+| federated (planned) | A proxied MCP server's subscribable resource: on each update the resource is read, compared and the change appended | Shared-credential upstreams only at first |
+
+Each kind is a class derived from the source base class and registered under its kind name;
+the built-in kinds are registered by the same call a plugin's source uses (section 1A). The base
+class asks little of a source: start from a stored position, emit events, report its health,
+stop when told.
+
+---
+
+## 4. The stream event log
+
+The state store gains ordered-log operations (append with a maximum length and a TTL, read
+after a sequence number, bounds, delete), implemented on two backends:
+
+| `state.backend` | Log | Meaning |
+|---|---|---|
+| `memory` | A bounded deque per topic in the process | One worker. Streams are per process; start-up says so in the log and the Streams overview shows it |
+| `redis` | A Redis stream per topic (`XADD` with an exact `MAXLEN`, entry ids `0-<seq>`, age trimmed in the same Lua script, a sequence counter kept in a hash), with a key expiry | Several workers and hosts |
+| `database` | **Not supported.** | The streaming subsystem stays off (below) |
+
+The operations are `log_append`, `log_read`, `log_bounds` and `log_delete` on `StateStore`
+(`sajha/core/state/base.py`; `supports_log` says whether a backend has them).
+
+**Why no database log.** By the owner's decision this build adds no table, no schema file
+change and no operator step. A database-backed log is a later item on the
+[Roadmap](Roadmap.md).
+
+**Streams on the `database` backend.** When `streams.enabled` is true and `state.backend` is
+`database`:
+
+- the server starts normally and everything else runs as before;
+- the streaming subsystem does not start: no source runs, no streaming tool and no read, watch
+  or SQL tool is registered, so a model is never offered a tool that cannot work;
+- the two discovery tools stay registered and answer with `available: false` and the reason;
+- the warning notice `streams.backend_unsupported` is raised for administrators, naming the
+  key to change (`state.backend: redis`, or `memory` on one worker), and links to the Streams
+  overview, which shows the same reason in place of its tables;
+- `/health` reports the streams state as `unavailable` with the reason.
+
+The same "off with a reason" behaviour applies when streams are enabled on `redis` without a
+cursor secret (section 5).
+
+**Everything expires.** Nothing in the streaming subsystem is kept without a time limit:
+
+| Thing | Bounded by |
+|---|---|
+| Log events | maximum length, maximum age, and a topic idle TTL after which the whole log is deleted |
+| State view entries | a per-key TTL and a maximum number of keys; deleted with the topic |
+| Subscriptions | an idle TTL since the last read and an absolute maximum lifetime |
+| Cursors | a maximum age, checked from the issue time inside the signed cursor |
+| Watches | a TTL, a maximum number of fires, and a bounded fire history |
+| Source leases | the lease TTL, renewed while the holder works |
+| Counters, hints, wake-ups | their window or period |
+
+A Redis restart or a lost process therefore loses retained events, and readers are told so
+with a gap (section 5), never silently.
+
+**Rate envelope.** The target is agent-rate data: after conflation, ones to tens of events a
+second per topic and hundreds of topics, not a tick plant. It is not measured yet: stream
+scenarios for the benchmark suite
+([Scaling and State](Scaling%20and%20State.md#9-measured-performance)) are a later phase.
+
+**One source per topic.** Exactly one worker runs a topic's source, holding a renewing lease
+(the state store's `lease_claim` and `lease_renew` on `stream:src:<topic>`), as the SAJHA Net
+gossip agent does. Any worker serves reads. If the holder dies, the lease lapses within one TTL
+(`streams.sources.lease_ttl_seconds`) and another worker resumes from the stored source position
+(`stream:pos:<topic>`): a poll source from the ids it has seen, a Kafka source from its stored
+offsets. A source starts on the first subscription or watch and stops
+`streams.sources.linger_seconds` after the last one ends; a materialized topic's source runs with
+no reader. Each worker's ticker (`sajha-streams`) renews its leases, starts sources for topics
+nobody runs and reaps idle subscriptions with an audit record.
+
+---
+
+## 5. Lifecycle
+
+```
+open      streaming tool call   policy at open; topic joined; subscription record with a TTL
+                                returns stream_id, cursor, expires_at, first result
+read      sajha_stream_read     cursor verified; access and policy re-checked; optional bounded wait
+                                returns cursor, result, stop_reason, lag, gap
+watch     sajha_stream_watch    durable watch record; optional task; optional workflow hand-off
+close     sajha_stream_close    subscription removed; totals audited
+expire    reaper                idle or maximum lifetime passed: closed with reason ttl
+```
+
+- **Cursor.** Opaque and signed (HMAC, as MRTR state is): topic, sequence number (or
+  per-partition offsets for a peek read), owner, issue time. The secret must be the same on
+  every worker; with `redis` and no secret configured, streams stay off with the notice
+  `streams.cursor_secret_missing`. A tampered, expired or foreign cursor is a tool error.
+- **Start position** is a tagged union: now (the default), earliest retained, a duration back,
+  a timestamp, the last N events (`start`: `now`, `earliest`, `{seconds_back}`, `{time}`,
+  `{last}`); a partition offset for broker sources is planned.
+- **Read modes.** `events` (raw, bounded); `digest` (window aggregates: count, first, last,
+  min, max, mean, sum, change, OHLC, top-k, distinct, over tumbling windows or "since the
+  cursor"); `state` (the latest event per key, with `filter`, `fields`, `order_by` and a
+  mandatory `max_rows` under a hard cap). `state` is the default for keyed topics, `digest`
+  for the rest. `filter` uses the policy condition grammar
+  ([Policy and Audit](Policy%20and%20Audit.md#33-conditions)) in every mode.
+- **Byte budgets.** A cap per event and per result. An oversized value is cut with a marker
+  that states its original size; a result that reaches its byte cap stops there with a cursor
+  at the first event not returned.
+- **Stop reason.** Every result says why it ended: `max_events`, `max_rows`, `max_bytes`,
+  `wait_elapsed`, `caught_up`, `gap`, `source_error` or `cancelled`. A partial batch is never
+  returned as a plain success.
+- **Resume.** There is nothing to resume at transport level in either era. The client calls
+  read again with its last cursor, on any worker. If the cursor is older than retention, the
+  result carries a gap (the missed range and the reason) and a cursor at the oldest retained
+  event.
+- **Backpressure.** A slow consumer never slows the source. The log is the buffer, retention
+  is the bound, and the price of slowness is a reported gap.
+- **Long-poll.** `wait_ms` holds a read until an event arrives, the wait ends or the call is
+  cancelled (closing the response stream, `notifications/cancelled`, or `tasks/cancel`). The
+  wait is capped, the number of waiting reads per worker is capped, and it sends progress
+  heartbeats every few seconds. Past the cap a read returns at once with `retry_after_ms`. Another
+  worker's append wakes a waiting read through the state store's pub/sub (`streams.wake`), and a
+  waiting read also rechecks the log every second.
+
+### The two eras
+
+| | 2026-07-28 | 2025-11-25 | REST, A2A, stdio |
+|---|---|---|---|
+| Open, read, close, watch | `tools/call` | `tools/call` | the tool-execute endpoint, `tasks/send`, `tools/call` |
+| Read position | the cursor, in arguments | the same | the same |
+| Liveness while waiting | SSE answer with progress | SSE answer or the session stream | none: keep waits short |
+| Stream hint | `subscriptions/listen` with `resourceSubscriptions` | `resources/subscribe` and the session's `GET /mcp` stream, on the same worker | stdio: notification lines; REST, A2A: none |
+| Watch as a task | planned; today a watch id to poll | a watch id to poll | a watch id |
+| Resume | read again with the cursor | the same | the same |
+
+The data path is identical everywhere. A client that uses no hint and no task is still
+correct.
+
+### Hints
+
+New events publish a `resources/updated` for the topic's URI (`sajha://streams/topics/<topic>`)
+on the change bus, at most once per `streams.hints.min_interval_ms` per topic; a fire publishes
+one for the watch's (`sajha://streams/watches/<id>`). Reading those URIs as MCP resources (a
+subscription's digest, a watch's state) is planned; today a client that receives a hint calls
+`sajha_stream_read` or `sajha_stream_watch {action: get}`. The change bus then reaches listen streams, session streams
+and workflow event triggers on every worker. Hints are coalesced and may be late: no test of
+correctness relies on one.
+
+---
+
+## 6. Watches
+
+A watch (`sajha_stream_watch`, `sajha/streams/watches.py`) names a streaming tool and its
+arguments, a condition and what to do when it fires. Conditions use the policy condition grammar:
+`{on: event, match: {...}}` fires on an event whose data matches; `{on: digest, field, aggregate,
+window_seconds, hold_seconds, match: {value: {...}}}` fires when an aggregate (count, min, max,
+mean, sum, change, first, last, distinct) over the last window matches and keeps matching for
+`hold_seconds`. Actions: `create`, `list`, `get`, `pause`, `resume`, `delete`.
+
+- It is evaluated on the worker that holds the topic's source lease, as events arrive, so it
+  survives the caller, the connection and a worker restart.
+- Fire actions, idempotent per fire: record the fire in a bounded history (with the hit); publish
+  a stream hint; and, when `workflow` is given and `streams.watches.workflow_handoff` is on, start
+  that workflow (`WorkflowService.start_run`, trigger type `event`, trigger id the watch, an
+  idempotency key per fire), whose steps then run under workflow identity and policy. A watch may
+  start only a workflow its owner owns (an administrator, any).
+- A watch keeps its topic alive: its source runs while the watch is armed. A watch as an MCP task
+  (following its durable record through the remote-task mechanism of `sajha/core/mcp_tasks.py`) is
+  planned; today a client polls `get` or listens for the hint.
+- A watch is a standing side effect: the watch tool is not read-only, policy can require
+  approval for a workflow hand-off, the number of fires defaults to one, a cooldown is
+  required above that, and every watch has a TTL.
+- Workflow hand-off has its own switch and is off by default (section 10).
+
+---
+
+## 7. Governance
+
+Reads are tool calls, so the existing choke point applies. The additions:
+
+| Concern | Rule |
+|---|---|
+| Access | Tool access on the streaming tool at open. Every read re-checks that the owner may still call it and that no policy now denies it; a revoked role closes the subscription at the next read |
+| Approval | `require_approval` on a streaming tool is asked once, at open, and covers the subscription's lifetime within its maximum TTL. This holds by construction: reads run `sajha_stream_read`, never the streaming tool, so no grant bound to a subscription is needed. Approval rules on `sajha_stream_read` itself apply to every read |
+| Obligations | Planned: a `stream` obligation on policy rules (maximum lifetime, events per read, smallest window, allowed modes such as digest only for the sources `ask` and `openai_api`, subscriptions per caller). Today the limits are the `streams.limits.*` and `streams.ttl.*` settings |
+| Redaction and masking | Output redaction and screening run on the open result under the streaming tool's name and on every read result under `sajha_stream_read`'s. A connection's masking rules (and a tool's `stream.mask`) apply per event, by field path, before the event enters the log, so no reader ever sees the raw value |
+| Rate and quota | Opens and reads are tool calls, under the existing policy rate limits and quotas; subscriptions are capped per user and per server. Metering of events per caller per day is planned |
+| Audit | Open and close are always recorded, with totals and a transcript digest of the ranges served. Reads are ordinary `tool.call` records under the existing volume control. Watch create, pause, fire and delete, and every admin action in section 11, are always recorded |
+| Replay store | Counts and ranges only, never payloads (`_replay_result` in `sajha/tools/base_mcp_tool.py`) |
+| Logs | Event payloads are never logged |
+| Circuit breaker | A failing source is reported in results (`source: {ok: false, error}`, and `stop_reason: source_error` when nothing else came); reads of retained data still work. A poll source's wrapped tool keeps its own breaker. A bad cursor is the caller's error |
+| Notices | `streams.source_down:<topic>` (a source failing for a minute; cleared when it recovers) and the two "off with a reason" notices of section 4; `streams.lag:<topic>` is planned |
+| Observability | Every open and read is a tool call, so it gets the `sajha_tool_*` metrics, a span and a usage-ledger row like any tool; stream-specific metric families are planned |
+| SAJHA Net | Streaming and shared stream tools are never offered into a net, and a stream call forwarded from another instance is refused (section 15) |
+
+---
+
+## 8. Kafka and Pulsar
+
+Broker access is a connection kind in Data Connectors, not a second configuration: the
+connection record, secret references, masking rules and the admin page are the ones in
+`sajha/connectors/`. The `kafka` kind is built (`sajha/connectors/broker.py`, driver
+`confluent-kafka`, imported only when used); `pulsar` is planned. The record's fields are in
+[Data Connectors](Data%20Connectors.md) section 9.1; this guide owns the stream contract.
+
+- **Generated tools per connection**, named like the SQL connectors' tools:
+  `<id>__list_topics`, `<id>__describe_topic` (partitions with their low and high offsets, the
+  message count, whether the topic's stream is enabled and materialized) and `<id>__stream` (a
+  streaming tool with `"topic": "<id>/{topic}"`, so each broker topic is its own topic to
+  administer, keyed by the message key for the state view). The stream tool is held back while
+  `streams.sources.kafka.enabled` is off.
+- **Topic allowlist.** A connection exposes only the topics `allow.topics` names (nothing until
+  one is named; never a broker-internal `__` topic), and a topic is served only after an
+  administrator enables it (section 11).
+- **Peek read** (the default): the topic's source runs only while someone reads or watches it.
+  On first start it reads the last messages of each partition (up to the topic's retention, at
+  most 500), then follows the head; it stops a linger time after the last reader. A
+  per-read seek with no log at all is not built.
+- **Materialized topic** (an administrator's mark): the source runs with no reader, from the
+  earliest offset, and keeps the state view, so `state`, `digest`, watches and hints cover the
+  topic. The topic is then read once with the connection's identity, and who may see it is
+  decided by SAJHA's roles and policy, not by the broker's ACLs per reader.
+- **Never mutating.** Partitions are assigned by hand (no consumer-group membership), the group
+  id is throwaway, auto-commit and offset storing are off, nothing is ever committed; offsets
+  live in the stream's stored position. A test against a real broker checks that no group of
+  SAJHA's exists afterwards. For Pulsar (planned): a non-durable reader with no acknowledgement.
+- **Decoding.** Keys and values become JSON when they are JSON, else text, else a size-marked
+  stub; a value in the Schema Registry wire format is reported as `{"_encoded":
+  "schema-registry", "schema_id"}`. Registry decoding (Avro and JSON Schema, then Protobuf) is
+  planned.
+- **Events** carry `key`, `value` (masked), `partition`, `offset` and `timestamp`.
+
+**Proxying a vendor's own MCP server.** A team can also put a streaming vendor's MCP server behind
+SAJHA as a proxied server ([Federation](Federation.md)), so its tools run under SAJHA's access
+rules, policy, approvals, redaction and audit. A tested recipe for it is a later phase.
+
+---
+
+## 9. SQL over a window (planned)
+
+Not built; its keys are reserved. One read-only `SELECT` over a subscription's retained window and its state view, as two
+tables, in an in-process DuckDB with external access off, behind the connectors' statement
+guard (`sajha/connectors/guard.py`) and masking rules, with a mandatory row cap, a byte cap
+and a time limit. Aggregates and `GROUP BY` are allowed. It is a query over a bounded
+snapshot, not continuous stream processing, and its description says so. It is off by default
+and gets its own security review before it ships.
+
+---
+
+## 10. Configuration
+
+Every key, its default and whether it needs a restart is in the
+[Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools); the
+shipped values are in `config/application.yml` under `streams:`. Keys resolve through
+`sajha/core/config.py::_get` (environment `SAJHA_STREAMS_...`, then the file, then the default),
+read through `sajha/streams/settings.py`, whose `SPEC` lists each key with its kind. The values
+are starting points until the benchmark confirms them.
+
+**Rules.**
+
+- With `streams.enabled: false` nothing of the subsystem is registered or started, and the
+  console pages say streams are off.
+- Each feature switch removes that feature completely: a disabled source kind registers no
+  tool of that kind; a disabled mode is refused with a reason and left out of
+  `sajha_stream_describe`; with watches off the watch tool is not registered; with long-poll
+  off, `wait_ms` is treated as zero; with hints off none is published.
+- **Configuration is the ceiling.** The Settings page can switch a feature off (a `switch`
+  key), lower a `max` limit or raise a `min` limit, and restore it, at runtime, on every worker.
+  It can never enable a feature or loosen a limit beyond what configuration (or the
+  environment) says; `streams.settings` refuses it with the reason.
+- **Runtime changes** are records kept through the storage backend under `streams.records_dir`
+  (`settings.json` for the overrides, `topics.json` for the topic records: enabled, retention
+  and idle TTL within the ceilings, the materialize mark), announced on the state store
+  (`streams.settings`, `streams.topics`) so every worker applies them at once; a settings change
+  re-applies the registry gate on every worker.
+- **Needs a restart:** `streams.enabled`, `streams.cursor_secret`, `streams.records_dir` and
+  `streams.sources.lease_ttl_seconds`, and `state.backend`. Everything else is read live.
+
+---
+
+## 11. Console
+
+"Streams" in the Admin menu's Operations column. The pages follow the existing admin pages:
+routes in `sajha/routes/streams_routes.py` that depend on `require_admin`, JSON actions that
+return `{success, error}` and record a configuration-change audit event, the page's CSRF token
+for cookie callers, the shared sub-navigation `admin/_streams_subnav.html`, and one entry per page
+in `PAGE_HELP` (`sajha/web/page_help.py`). The routes are in the
+[API Reference](../protocol/API%20Reference.md) section 4.21a.
+
+| Page | Route | Endpoint name |
+|---|---|---|
+| Streams overview | `/admin/streams` | `admin_streams_page` |
+| Topics | `/admin/streams/topics` (`?connection=<id>` narrows to one broker connection) | `admin_streams_topics_page` |
+| Subscriptions | `/admin/streams/subscriptions` | `admin_streams_subscriptions_page` |
+| Watches | `/admin/streams/watches` | `admin_streams_watches_page` |
+| Settings | `/admin/streams/settings` | `admin_streams_settings_page` |
+
+| Page | Shows | Actions (each audited) |
+|---|---|---|
+| Streams overview | Enabled state and, when off, the reason; the backend and whether streams are per process; counts; live topics with source kind, the worker holding the source lease, retained events, time since the last event, subscribers and source health; open notices | none |
+| Topics | Every topic of every streaming tool, every topic with a record, and every live one: enabled, peek or materialized, retention and idle TTL against the ceilings, size; templated tools (a broker connection's `<id>/{topic}`) with a form to enable a topic by name | Enable or disable; change retention and TTL; set or clear the materialize mark; purge the log |
+| Subscriptions | Who holds each, its tool, topic and mode, the policy source it was opened from, age, idle time, cursor position against the head, reads, events and bytes served | Force-close, with a reason the owner sees at the next read |
+| Watches | Owner, condition, state (armed, paused, fired, expired), fires, what it hands off to, expiry; the fire history of one | Pause, resume, delete |
+| Settings | Every feature switch and limit: the configured value, where it came from (environment, file, default), the runtime override and the effective value; which keys need a restart | Switch off or lower, and restore, within the configured ceiling |
+| Data connectors (existing page, `sajha/web/templates/admin/connectors.html`) | The `kafka` kind in its Kinds list with whether `confluent-kafka` is installed; for it the form asks for bootstrap servers, SASL user and password reference, allowed topics and masking by field; Browse lists topics, describe shows one | Save, test, delete as today; "Manage in Streams" opens the Topics page filtered to the connection |
+
+A signed-in user who is not an administrator manages only their own subscriptions and
+watches, through the stream tools.
+
+---
+
+## 12. How agents use streams
+
+- **Token budget first.** Results default to the state view or a digest; raw events are an
+  explicit choice. For the model-driven sources the result is sized to fit Ask SAJHA's
+  result limit (`ai.ask.max_result_chars`), and every result is self-describing: as-of time,
+  window, sequence range, lag, stop reason, gap, expiry.
+- **One-shot.** Most questions need one call: opening a stream returns the current state or
+  a digest.
+- **Subscribe, then read with a cursor.** For work that spans several turns. The cursor is
+  passed back unchanged; after a reconnect, a client restart or a worker change the same read
+  continues.
+- **Summarise on the server.** Ask for windows and compare digests; do not scan batches.
+- **Wake me when.** A model should not poll for an hour. It arms a watch and ends its turn.
+  The client polls the watch (`get`) or listens for its hint; or the watch starts a workflow,
+  which can call tools, ask Ask SAJHA, wait for a person and deliver its output. Following a
+  watch as an MCP task is planned.
+- **Ask SAJHA** runs inside its step, call and time limits
+  ([Intelligence Layer](Intelligence%20Layer.md)), so it reads state and digests in one call
+  and, for a monitoring request, proposes a watch through its existing confirmation for
+  tools that are not read-only (the watch tool is not read-only). Ask SAJHA defaults tuned for
+  streams are planned.
+
+```
+-> tools/call hazards_earthquakes_stream {"min_magnitude": 5, "mode": "events"}
+<- {"stream_id": "st_M3x9", "cursor": "c1.AAA", "events": [], "stop_reason": "caught_up"}
+
+-> tools/call sajha_stream_read {"stream_id": "st_M3x9", "cursor": "c1.AAA", "wait_ms": 15000}
+<- {"cursor": "c1.AAB", "events": [{"seq": 412, "data": {"magnitude": 5.6}}],
+    "stop_reason": "caught_up", "lag": 0}
+```
+
+---
+
+## 13. Limits of this design
+
+- Not push. Latency is the poll interval or the long-poll wait.
+- No event log on the `database` state backend (section 4); `memory` is one worker.
+- Retained events do not survive a Redis restart or, on `memory`, the process.
+- At-least-once, with explicit gaps; no exactly-once.
+- A waiting read holds a worker thread; the caps in section 10 bound it.
+- No continuous stream processing, no broker administration, no produce to a topic.
+- No freshness or throughput parity with a managed streaming platform is claimed.
+- Streaming tools are not exported over SAJHA Net: they are left out of every net catalog and a
+  stream call forwarded from another instance is refused. The design for streams across a net is
+  [section 15](#15-streams-across-sajha-net-design-not-built).
+- A poll source never wraps another server's tool (a SAJHA Net or proxied server's tool).
+- Not yet built: conflation, a watch as an MCP task, readable stream and watch resources, the
+  policy `stream` obligation, Schema Registry decoding, Pulsar, the federated source, SQL over a
+  window, the benchmark (status at the top).
+- A session's stream hints need its `GET /mcp` stream on the worker that took the
+  subscription, as for every resource subscription on that era.
+
+---
+
+## 14. Tests
+
+- `tests/test_stream_log.py`: the log operations on `memory`, fakeredis and a real Redis
+  (sequence numbers, reads after a sequence, trimming by length and age, whole-log expiry, delete),
+  and no log on `database`.
+- `tests/test_streams.py`, on `memory` and fakeredis: open, read and close; start positions;
+  every mode; filters, order and row caps; byte budgets and clipped events; gaps; forged, foreign
+  and expired cursors; another user's handle; revocation mid-stream; access to the wrapped tool;
+  per-user limits; disabled modes and topics; long-poll waking and elapsing; one source per topic
+  and takeover; a cursor resumed on another worker; the gate's states and feature switches; runtime
+  overrides that only tighten; the load rules; a plugin source kind and a dotted
+  `implementation`; watches (event and digest conditions, one fire, the rules); the SAJHA Net
+  exclusions; no payload in the replay store.
+- `tests/test_streams_registry.py`: with streams off every stream config is held back and nothing
+  else changes, and a fresh process loading the whole catalog imports no stream service, source or
+  tool module and starts no streams thread; a feed added, disabled and removed as one config
+  file; switches holding tools back and admitting them again; only the discovery tools on
+  `database`.
+- `tests/test_streams_kafka.py`, against a single-node broker (`SAJHA_TEST_KAFKA`, default
+  `localhost:9092`; skipped when none answers): listing and describing within the allowlist,
+  streaming with masking, the state view, new messages while reading, and no consumer group of
+  SAJHA's left on the broker.
+- `tests/test_streams_console.py`: every page with streams on and off, the settings and topic
+  APIs, ceilings, the gate re-applied at once, administrators only.
+
+Planned: protocol-era and stdio tests of the shared tools, the adversarial cases in the
+[Adversarial QA Plan](Adversarial%20QA%20Plan.md), a broker container in CI, and the benchmark.
+
+---
+
+## 15. Streams across SAJHA Net (design, not built)
+
+> **Status: design, not built** ([Roadmap](Roadmap.md) L63). No key, flag, record or refusal
+> named in this section exists. It describes how a streaming tool hosted on one instance of a
+> net would be used from another, on top of SAJHA Net as built ([SAJHA Net](SAJHA%20Net.md),
+> [SAJHA Net Protocol](../protocol/SAJHA%20Net%20Protocol.md)).
+
+**The idea.** A stream stays where its data is. The host keeps the event log, the
+subscription, the source lease and the cursor secret, as for a local caller. The home keeps
+only a small record saying "this handle of this user is a subscription on that host" and
+forwards every read to that one host as an ordinary signed call
+([what happens on a call](SAJHA%20Net.md#9-what-happens-on-a-call)).
+
+### Is this SSE bridging?
+
+No for the data; yes, in one narrow place, for liveness.
+
+SAJHA Net today relays the events of **one forwarded call in flight**: a host that lists
+`streaming` answers with a signed event stream, and the home verifies each event against the
+stream's event chain before relaying it (`sajha/net/routing.py`;
+[protocol §15.10](../protocol/SAJHA%20Net%20Protocol.md#1510-streaming-a-forwarded-call)).
+That stream carries progress and log notifications only (anything else ends it as
+`event_invalid`), is bounded by `sajhanet.streaming.*` and the hop's deadline, always ends
+with the call's one signed result, and does not resume.
+
+| What | Carried as a relayed event stream between instances? |
+|---|---|
+| Stream data (events, state rows, digests) | Never. Each read is a bounded, separately signed forwarded call returning one signed result and the host's cursor |
+| Liveness of a waiting read | Yes, on that call's own signed event stream: heartbeats and progress numbers, then the result |
+| Stream hints | No. A hint has no call to ride on, and a new event kind would be refused by existing homes. A waiting read is the wake-up across a net |
+| Watch fires | No. The home asks the host periodically with a signed call |
+
+Data is not relayed as a stream because a hop's stream cannot resume (a drop would lose
+events), its limits and deadline suit a call and not a feed, identity, blocks, export rules,
+policy and residency are applied when a request arrives (so a revocation would wait for a
+reconnect), events of a tool with result data classes are already reduced to numbers
+([residency](SAJHA%20Net.md#12-data-sovereignty-and-residency)), and budgets and audit attach
+to a call that ends. A long-lived relayed stream would need all of that rebuilt inside the
+stream, plus resume by cursor, so it would be a second data path with the first one's
+machinery on top. It is not proposed.
+
+### How it works
+
+- **Export is explicit.** A streaming tool crosses only when an export rule names it and
+  carries `streams: true`, to peers that list a new feature flag, `streams`
+  ([feature flags](../protocol/SAJHA%20Net%20Protocol.md#62-feature-flags)). A wildcard rule
+  never exports one. The shared `sajha_stream_*` tools are never exported: each instance uses
+  its own, and a host serves them to a peer only for a subscription that peer opened.
+- **The handle is issued by the home and pinned to one host.** The home's own read, close
+  and list tools recognise a remote handle; read and close go to the pinned host by the
+  qualified route, which never falls back
+  ([names and resolution](SAJHA%20Net.md#82-names-and-resolution)); list answers from the
+  home's records with no hop. Resolution, preferences and the
+  [waterfall fallback](SAJHA%20Net.md#91-waterfall-fallback) apply to opening by plain name
+  only. A live stream is never moved to another host: when its host is unreachable the read
+  fails retryably and the handle stays valid; when its host has left, been blocked, or the
+  tool is withdrawn or quarantined ([one name, one contract](SAJHA%20Net.md#87-one-name-one-contract)),
+  the stream ends with the reason and a suggested start position for opening again.
+- **The cursor is the host's, wrapped by the home.** The host signs and verifies it under its
+  own secret, which never leaves it. The home wraps it in its own signed envelope bound to
+  the home user and the home handle, so a forged or foreign cursor is refused without a hop.
+  The wrapping protects integrity, not secrecy.
+- **The host owns the subscription under a net binding**: the net, the sending instance and
+  the user the host resolved, as a host-held task is owned
+  ([protocol §15.6](../protocol/SAJHA%20Net%20Protocol.md#156-progress-cancellation-input-and-tasks);
+  `sajha/net/integration/tasks.py`). It is not mixed with the same account's local
+  subscriptions, and another instance or user naming it gets the answer for a subscription
+  that does not exist. Identity is resolved again on every read
+  ([identity resolvers](SAJHA%20Net.md#102-user-identity-identity-resolvers),
+  [users across instances](SAJHA%20Net.md#113-users-across-instances)). Where a setting makes
+  many home users one identity at the host (the test admin key, a per-member key, remote
+  administrators), isolation between them is the home's, through its handle and wrapped
+  cursor.
+- **Both ends govern every read.** The home re-checks access, policy, import rules and
+  blocks, and applies residency on arrival. The host runs its whole processing order
+  ([protocol §15.4](../protocol/SAJHA%20Net%20Protocol.md#154-host-processing-order)) with the
+  export rule of the streaming tool the subscription belongs to. Residency uses the streaming
+  tool's data classes, is decided before a subscription is created, and by default refuses a
+  classified stream; redaction (digests computed after it) and digest-only are options. The
+  home stores no events of a remote stream and never caches its results.
+- **Audit on both sides is linked** by each call's trace id
+  ([observability and audit](SAJHA%20Net.md#16-observability-and-audit)), by the pair of
+  handles recorded at both ends, and by the transcript digest the host returns with every
+  read and at close.
+- **Waiting reads** use the existing signed event stream of a forwarded call. The wait is
+  clamped below the hop's deadline, and both sides cap waiting reads, the host per sending
+  instance.
+- **Watches** are armed and evaluated at the host, under the net binding. The home follows
+  them with a periodic signed call per host and owner, and runs any workflow hand-off on the
+  home side as the home user. Hand-off at the host for a watch armed through the net is off
+  by default.
+- **Not in the first build:** re-export and bridges
+  ([hops and re-export](SAJHA%20Net.md#14-hops-the-call-chain-budget-re-export-and-bridges)),
+  hints across a net, SQL over a remote window, sponsored servers. Each read is one hop
+  under the existing hop and call-chain budget.
+
+### Protocol and configuration
+
+The additions are additive: the feature flag; a stream offer in a streaming tool's catalog
+metadata; a marker on a forwarded call of a shared tool that names the subscription it
+continues; refusal reasons for an unknown, closed or wrongly addressed subscription. An
+instance that does not list the flag never receives streaming tools in a catalog, so older
+peers are unaffected. It is defined for 2026-07-28 hops only, as streaming, input requests
+and tasks are.
+
+It is off by default under a planned `sajhanet.streams.*` group, with separate switches for
+serving and consuming, the modes offered to peers (raw events not offered by default), the
+policy for classified streams, limits per sending instance and per user, shorter lifetimes
+than local ones, and switches for watches and host-side hand-off. The Streams and SAJHA Net
+console pages gain an origin column, remote handles and a stream badge; no new page.
+
+### Before it is built
+
+Until this design is built, streaming tools and the shared stream tools must be kept out of
+net catalogs explicitly, a poll source must refuse a remote tool as its target, and remote
+stream results must be excluded from the remote-result cache. The first is a present gap: a
+catalog exports every enabled registry tool an export rule names
+(`sajha/net/integration/catalogs.py`), and a rule naming them would expose them without any
+of the above.
+
+---
+
+Copyright © 2025–2030, Ashutosh Sinha. All rights reserved.

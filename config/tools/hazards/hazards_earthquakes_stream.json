@@ -1,0 +1,85 @@
+{
+  "name": "hazards_earthquakes_stream",
+  "implementation": "sajha.streams.tool.StreamingTool",
+  "description": "Opens a feed of new earthquakes worldwide (USGS) at or above a magnitude, polled every minute.\nReturns: stream_id, cursor, mode, expires_at and a first result: rows (state: the latest earthquakes by id), a digest (count, magnitude min/max/mean, top places) or events.\nInputs: min_magnitude (default 4.5); mode (state, digest or events); start; filter; fields; max_rows.\nRead more with sajha_stream_read {stream_id, cursor, wait_ms}; close with sajha_stream_close.\nExample: {\"min_magnitude\": 5, \"mode\": \"digest\"}",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "min_magnitude": {
+        "type": "number",
+        "minimum": -1,
+        "maximum": 10,
+        "default": 4.5,
+        "description": "Smallest magnitude to include."
+      }
+    }
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "openWorldHint": true
+  },
+  "stream": {
+    "source": {
+      "type": "poll",
+      "tool": "hazards_earthquakes",
+      "interval_seconds": 60,
+      "items": "$.earthquakes",
+      "id": "$.id",
+      "time": "$.time",
+      "arguments": {
+        "order": "time",
+        "limit": 100
+      }
+    },
+    "key": [
+      "min_magnitude"
+    ],
+    "key_field": "$.id",
+    "modes": [
+      "state",
+      "digest",
+      "events"
+    ],
+    "event_schema": {
+      "id": "string",
+      "time": "string",
+      "magnitude": "number",
+      "place": "string",
+      "latitude": "number",
+      "longitude": "number",
+      "depth_km": "number",
+      "alert": "string|null",
+      "url": "string"
+    },
+    "retention": {
+      "max_events": 5000,
+      "max_age_seconds": 86400
+    },
+    "read": {
+      "max_events": 200,
+      "max_bytes": 32768,
+      "max_event_bytes": 8192,
+      "max_wait_ms": 20000
+    },
+    "digest": {
+      "fields": {
+        "$.magnitude": [
+          "count",
+          "max",
+          "mean"
+        ],
+        "$.place": [
+          "top:5"
+        ],
+        "$.alert": [
+          "distinct"
+        ]
+      }
+    },
+    "ttl": {
+      "subscription_idle_seconds": 900
+    }
+  }
+}

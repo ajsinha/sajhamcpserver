@@ -1,0 +1,20 @@
+{
+  "name": "sajha_stream_list",
+  "implementation": "sajha.streams.tool.SharedStreamTool",
+  "description": "Lists your open streams.\nReturns: subscriptions (id, tool, topic, mode, created, last_read, reads, events, expires_max), count.\nInputs: none.",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+  },
+  "stream": {
+    "shared": "list"
+  }
+}

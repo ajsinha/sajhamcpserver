@@ -37,6 +37,7 @@ Not offered:
 |---|---|---|---|---|---|
 | `hazards_active_fires` | Active fires | Active fire detections from NASA FIRMS satellites (VIIRS, MODIS, Landsat) in a bounding box over 1 to 5 days. | — | `bbox`, `days` (`1`), `date`, `source` (`VIIRS_NOAA20_NRT`), `min_confidence`, `limit` (`500`) | read-only, idempotent, open-world |
 | `hazards_earthquakes` | Earthquakes | Earthquakes worldwide from the USGS catalogue in a date range, in a bounding box or around a point, newest or largest first. | — | `from`, `to`, `min_magnitude` (`4.5`), `bbox`, `latitude`, `longitude`, `radius_km`, `order` (`time`), `limit` (`100`) | read-only, idempotent, open-world |
+| `hazards_earthquakes_stream` | — | Opens a feed of new earthquakes worldwide (USGS) at or above a magnitude, polled every minute. | — | `min_magnitude` (`4.5`) | read-only, open-world |
 | `hazards_significant_earthquakes` | Significant earthquakes | The USGS list of significant earthquakes (by magnitude, felt reports and PAGER impact) in the last hour, day, week or month, newest first. | — | `window` (`week`) | read-only, idempotent, open-world |
 
 <!-- /generated:tools -->

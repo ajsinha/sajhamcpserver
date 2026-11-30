@@ -1,0 +1,20 @@
+{
+  "name": "sajha_stream_list_sources",
+  "implementation": "sajha.streams.tool.SharedStreamTool",
+  "description": "Lists the streaming tools (realtime feeds) you may open. Start here: list, then sajha_stream_describe, then call the streaming tool.\nReturns: available (false with a reason when streaming is off here), sources (tool, summary, source_kind, key_arguments, modes, topic, topic_enabled), count.\nInputs: none.",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {},
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false
+  },
+  "stream": {
+    "shared": "list_sources"
+  }
+}

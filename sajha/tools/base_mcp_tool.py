@@ -70,6 +70,20 @@ def _describe_schema_error(err) -> str:
     return f"'{where}': {err.message}" if where else err.message
 
 
+def _replay_result(tool, result: Any) -> Any:
+    """What the replay store keeps of a result. A streaming or shared stream tool keeps counts and
+    ranges only, never event payloads (docs/architecture/Streaming Tools.md §7)."""
+    cfg = getattr(tool, 'config', None)
+    if not (isinstance(cfg, dict) and isinstance(cfg.get('stream'), dict)) or not isinstance(result, dict):
+        return result
+    keep = {k: result.get(k) for k in ('stream_id', 'mode', 'stop_reason', 'seq_range', 'lag', 'gap', 'watch_id',
+                                        'state', 'count', 'closed') if k in result}
+    for k in ('events', 'rows', 'windows', 'subscriptions', 'watches', 'sources'):
+        if isinstance(result.get(k), list):
+            keep[k] = f'{len(result[k])} item(s) (payload not kept)'
+    return keep
+
+
 class BaseMCPTool(ABC):
     """
     Abstract base class for all MCP tools
@@ -348,7 +362,7 @@ class BaseMCPTool(ABC):
             # Record for replay
             from sajha.core.tool_health import get_replay_store
             get_replay_store().record(
-                self.name, arguments, result,
+                self.name, arguments, _replay_result(self, result),
                 duration_ms=execution_time * 1000, success=True)
 
             self.logger.info(f"Tool executed successfully: {self.name} ({execution_time:.2f}s)")
