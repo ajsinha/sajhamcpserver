@@ -85,13 +85,11 @@ def test_watch_task_completes_when_the_watch_fires(app):
 def test_cancelling_the_task_deletes_the_watch(app):
     c, h = app
     tid = _arm(c, h)
-    for _ in range(50):
-        if _get(c, h, tid)['status'] == 'working':
-            break
-        time.sleep(0.1)
-    rpc(c, h, 'tasks/cancel', {'taskId': tid})
+    rpc(c, h, 'tasks/cancel', {'taskId': tid})          # at once: possibly before the watch is handed over
+    time.sleep(1.0)
     assert _get(c, h, tid)['status'] == 'cancelled'
     from sajha.streams.watches import get_watch_service
+    get_watch_service()._active_topics()        # the periodic check (every 5 s) removes a watch armed too late
     assert [w for w in get_watch_service().admin_list() if w['state'] == 'armed'] == []
 
 

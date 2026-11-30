@@ -159,6 +159,11 @@ class WatchService:
             tctx.remote_task = {'kind': TASK_KIND, 'watch_id': wid, 'status': 'working',
                                 'status_message': 'Watch armed; the task completes when it first fires'}
             out['how'] = 'Follow the task (tasks/get or notifications/tasks); tasks/cancel deletes the watch.'
+            # the task may have been cancelled while this call ran (its coroutine is cancelled, this
+            # thread is not): the watch remembers its task, and goes with it (here and in _active_topics)
+            self.store.update(K(wid), lambda c: dict(c, task_id=tctx.task_id) if isinstance(c, dict) else None)
+            if _task_cancelled(tctx.task_id):
+                self._act(dict(rec, task_id=tctx.task_id), 'delete', rec['owner'])
         return out
 
     def _all(self) -> List[Dict[str, Any]]:
@@ -236,6 +241,9 @@ class WatchService:
         now = _now()
         out = []
         for w in self._all():
+            if w.get('task_id') and w.get('state') in ('armed', 'paused') and _task_cancelled(w['task_id']):
+                self._act(w, 'delete', w.get('owner'))      # its MCP task was cancelled: the watch goes too
+                continue
             if w.get('state') == 'armed' and now <= float(w.get('expires') or 0):
                 out.append(Topic(w['topic'], w.get('base') or w['topic'], w['tool'], w.get('args') or {}))
         return out
@@ -355,6 +363,17 @@ class _Skip(Exception):
 
 
 TASK_KIND = 'stream_watch'
+
+
+def _task_cancelled(task_id: str) -> bool:
+    """True when the MCP task of this id is recorded as cancelled (any worker's record)."""
+    try:
+        from sajha.core.mcp_tasks import get_task_store
+        store = get_task_store()
+        rec = store.records.get(store._prefix + task_id)
+        return isinstance(rec, dict) and rec.get('status') == 'cancelled'
+    except Exception:
+        return False
 
 
 def _call_result(payload: Dict[str, Any]) -> Dict[str, Any]:

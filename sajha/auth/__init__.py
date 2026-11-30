@@ -335,11 +335,10 @@ class AuthManager:
             if api_key.owner_id and (owner is None or not owner.enabled):
                 logger.debug('API key auth failed: its owner is missing or disabled')
                 return None
-            try:
-                apikey_dao.record_usage(api_key)
-            except Exception as e:
-                logger.debug(f'API key usage not recorded: {e}')
-                db.rollback()
+            # usage_count and last_used are counted in memory and written in batches
+            # (sajha/auth/key_usage.py): no UPDATE and commit on every request
+            from sajha.auth import key_usage
+            key_usage.note(api_key.id)
             if owner is not None:
                 return _owned_key(AuthContext(
                     authenticated=True, user_id=owner.user_id, user_name=owner.user_name,

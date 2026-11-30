@@ -219,7 +219,9 @@ def init_reports(registry) -> Dict[str, Any]:
     global _thread
     store.scan(force=True)
     out = sync(registry)
-    _format_notices()
+    # the format check starts Playwright to find Chromium (about a second): off the start-up path, so a
+    # "PDF is not offered" notice appears a moment after start-up instead of delaying it
+    threading.Thread(target=_format_notices, name='reports-format-check', daemon=True).start()
     n = len(store.definitions())
     logger.info(f'  Reports: {n} definition(s), {len(out["tools"])} report tool(s)'
                 + (f'; refused files {len(store.errors())}' if store.errors() else ''))

@@ -147,3 +147,44 @@ def test_lint_reports_refused_and_held_stream_configs(reg, monkeypatch):
     r.refresh_stream_gate()
     held = [f for f in lint_registry(r, 'hazards_earthquakes_stream') if f.rule == 'stream-held']
     assert held and 'sources.poll' in held[0].message
+
+
+def test_monitor_scan_is_cheap_when_idle_and_announces_a_change_once(reg, monkeypatch):
+    """The 5-second monitor fingerprints the catalog only when a file changed (Fable's performance
+    review 3.4): an idle scan computes no fingerprint and publishes nothing; a new file is loaded in
+    one scan and announced exactly once."""
+    cls, base = reg
+    import sajha.tools.tools_registry as tr
+    monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'false')
+    r = cls()
+    published, fingerprints = [], []
+    monkeypatch.setattr(tr, '_publish_tools_changed', lambda: published.append(1))
+    real_fp = r._catalog_fingerprint
+    monkeypatch.setattr(r, '_catalog_fingerprint', lambda: fingerprints.append(1) or real_fp())
+    r._scan_once()
+    r._scan_once()
+    assert fingerprints == [] and published == []
+    cfg = json.loads((base / 'hazards' / 'hazards_earthquakes.json').read_text())
+    cfg['name'] = 'hazards_earthquakes_copy'
+    (base / 'hazards' / 'hazards_earthquakes_copy.json').write_text(json.dumps(cfg))
+    r._scan_once()
+    assert 'hazards_earthquakes_copy' in r.tools and published == [1]
+    r._scan_once()
+    assert published == [1]
+
+
+def test_catalog_cache_follows_every_change(reg, monkeypatch):
+    """get_all_tools is memoised per catalog generation (performance review 3.3); every change shows at once."""
+    cls, base = reg
+    monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'false')
+    r = cls()
+    names = lambda: [t['name'] for t in r.get_all_tools()]
+    first = names()
+    assert first == sorted(first) and 'hazards_earthquakes' in first
+    assert r.get_all_tools() is not r.get_all_tools() and r.get_all_tools()[0] is not r.get_all_tools()[0]
+    r.disable_tool('hazards_earthquakes')
+    assert 'hazards_earthquakes' not in names()
+    r.tools['hazards_earthquakes'].enable()                       # a tool's own enable(), not the registry's
+    assert 'hazards_earthquakes' in names()
+    r.unregister_tool('hazards_earthquakes')
+    assert 'hazards_earthquakes' not in names()

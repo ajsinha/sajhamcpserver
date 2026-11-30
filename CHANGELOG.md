@@ -2,6 +2,42 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
+## v8.19.0 (November 2026) — performance: response time, idle CPU, start-up and threads
+
+From a measured review of start-up, memory and the per-call path. On one worker, in process, against
+8.18.0 on the same machine: start-up 7.2 s to about 4 s, a `tools/list` page 30 ms to about 10 ms, a
+trivial `tools/call` 9.4 ms to about 6 ms, idle CPU 2.4% to about 1%, OS threads 341 to about 100
+(fewer with `run_sajha_web.py`), peak memory 458 MB to about 410 MB. Behaviour is unchanged except as noted.
+
+### Changed
+
+- **No database write per request for database API keys.** `usage_count` and `last_used` are counted in
+  memory and added in one batch every `auth.api_keys.usage_flush_seconds` (default 5), as an increment that
+  is correct across workers (the old read-modify-write could lose counts); they show up to that late.
+- **`tools/list` is built once per catalog change**, not per request: a generation counter (bumped by every
+  register, unregister, enable, disable and announced change, including a tool's own enable and disable)
+  and a two-second age limit; the 2026-07-28 fields are added to the returned page only. The tool file
+  index answers "which file holds this tool" from a reverse index instead of a scan.
+- **The 5-second tool monitor** fingerprints the catalog only when a file changed, and lists files without
+  resolving every path (only links are resolved, for the outside-the-directory rule).
+- **DuckDB connections are bounded**: `data.duckdb.threads` (default 4) and `data.duckdb.memory_limit`
+  (default 2GB, then spill to disk) per connection; the SQL-select tools share one database (a cursor
+  each). `run_sajha_web.py` caps `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS` and `MKL_NUM_THREADS` at 2 unless
+  set.
+- **`application.yml` is parsed once per change** (with libyaml when installed) and shared, instead of by
+  each subsystem at start-up.
+- **The report format check** (it starts Playwright) runs after start-up instead of during it.
+- **The replay store** serialises a result once, keeps large arguments as a preview, and enforces its
+  overall bound.
+
+### Fixed
+
+- **A task cancelled while its work was being handed over** (a stream watch armed as an MCP task, a SAJHA
+  Net host-held task) left that work running with nothing following it: the cancel won the task record,
+  but the watch stayed armed. Now the remote handler is told to cancel the work when the hand-over finds
+  the task already cancelled, and a watch armed as a task records its task and is deleted when that task
+  is cancelled (at once, or at the next periodic check).
+
 ## v8.18.0 (November 2026) — streaming tools: resources, metrics, lint, conflation
 
 ### Added

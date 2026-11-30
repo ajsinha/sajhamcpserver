@@ -56,6 +56,34 @@ def _flatten(data: dict, prefix: str = '') -> dict:
     return flat
 
 
+_YAML_FILES: dict = {}                  # absolute path -> ((mtime_ns, size), parsed document)
+_YAML_LOCK = __import__('threading').Lock()
+
+
+def load_yaml_file(path):
+    """A YAML file parsed once per change (memoised on its path, modification time and size), with libyaml
+    when it is installed: about a dozen subsystems read ``config/application.yml`` at start-up, and the
+    pure-Python loader took about 90 ms each time. Every caller gets its own (deep) copy, so changing it
+    changes nothing for anyone else. Raises like ``yaml.safe_load`` on a broken file."""
+    import copy
+    p = Path(path)
+    if not p.is_absolute():
+        p = Path.cwd() / p
+    st = p.stat()
+    stamp = (st.st_mtime_ns, st.st_size)
+    key = str(p)
+    with _YAML_LOCK:
+        hit = _YAML_FILES.get(key)
+    if hit is None or hit[0] != stamp:
+        loader = getattr(yaml, 'CSafeLoader', None) or yaml.SafeLoader
+        with open(p, 'r', encoding='utf-8') as f:
+            data = yaml.load(f, Loader=loader)
+        hit = (stamp, data)
+        with _YAML_LOCK:
+            _YAML_FILES[key] = hit
+    return copy.deepcopy(hit[1])
+
+
 def load_yaml_config(filepath: str = _CONFIG_FILE) -> dict[str, str]:
     """Load and flatten a YAML config file. Returns empty dict if file missing."""
     path = Path(filepath)
@@ -64,8 +92,7 @@ def load_yaml_config(filepath: str = _CONFIG_FILE) -> dict[str, str]:
     if not path.exists():
         logger.warning(f'Config file not found: {path}')
         return {}
-    with open(path, 'r', encoding='utf-8') as f:
-        data = yaml.safe_load(f) or {}
+    data = load_yaml_file(path) or {}
     return _flatten(data)
 
 
@@ -216,7 +243,7 @@ class Settings(BaseSettings):
 
     # Application
     app_name: str = Field(default_factory=lambda: _get('app.name', 'SAJHA MCP Server'))
-    app_version: str = Field(default_factory=lambda: _get('app.version', '8.18.0'))
+    app_version: str = Field(default_factory=lambda: _get('app.version', '8.19.0'))
     app_description: str = Field(default_factory=lambda: _get('app.description', 'Model Context Protocol Server'))
     app_author: str = Field(default_factory=lambda: _get('app.author', 'Ashutosh Sinha'))
     app_email: str = Field(default_factory=lambda: _get('app.email', 'ajsinha@gmail.com'))

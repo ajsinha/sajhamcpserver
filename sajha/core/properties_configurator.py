@@ -308,8 +308,8 @@ class PropertiesConfigurator:
         if not path.exists():
             return {}
         try:
-            with open(path, 'r', encoding='utf-8') as f:
-                data = _yaml.safe_load(f) or {}
+            from sajha.core.config import load_yaml_file
+            data = load_yaml_file(path) or {}
             self._file_timestamps[filepath] = os.path.getmtime(filepath)
             return self._flatten_yaml(data)
         except Exception as e:

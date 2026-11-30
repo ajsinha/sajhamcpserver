@@ -68,7 +68,8 @@ def yaml_section() -> Dict[str, Any]:
     if _YAML_CACHE['key'] != key:
         try:
             import yaml
-            data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+            from sajha.core.config import load_yaml_file
+            data = load_yaml_file(path) or {}
         except Exception as e:
             logger.warning(f'sajhanet: cannot read {path}: {e}')
             data = {}

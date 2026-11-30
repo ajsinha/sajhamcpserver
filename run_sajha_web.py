@@ -19,6 +19,11 @@ import logging
 import argparse
 from pathlib import Path
 
+# Numerical libraries (numpy, scipy: OpenBLAS / OpenMP) start a thread per core each; a server needs few.
+# Set before anything imports numpy; an operator's own value wins.
+for _var in ('OPENBLAS_NUM_THREADS', 'OMP_NUM_THREADS', 'MKL_NUM_THREADS'):
+    os.environ.setdefault(_var, '2')
+
 # ── Ensure project root on path (PyCharm + CLI compatible) ───────
 project_root = Path(__file__).parent.absolute()
 sys.path.insert(0, str(project_root))

@@ -62,7 +62,8 @@ def load_ai_yaml(path: Optional[str] = None) -> Dict[str, Any]:
     if not p.exists():
         return {}
     try:
-        data = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        from sajha.core.config import load_yaml_file
+        data = load_yaml_file(p) or {}
     except Exception as e:      # a broken YAML is reported by the main config loader too
         logger.warning(f"ai config: cannot read {p}: {e}")
         return {}

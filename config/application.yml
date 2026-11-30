@@ -11,7 +11,7 @@
 
 app:
   name: SAJHA MCP Server
-  version: 8.18.0
+  version: 8.19.0
   description: Model Context Protocol Server
   author: Ashutosh Sinha
   author_email: ajsinha@gmail.com       # shown with the copyright notice; SAJHA is proprietary (see LICENSE)
@@ -151,6 +151,7 @@ auth:
   api_keys:
     db_dump_path: config/apikeys_db.json  # the database's keys, written every interval (fallback)
     db_dump_interval_minutes: 10
+    usage_flush_seconds: 5                # a key's usage_count and last_used are written in batches this often
   # Sign-in protection: the web form, POST /api/auth/login and the OAuth consent sign-in
   login:
     max_failed_attempts: 5                # consecutive failures that lock the account
@@ -418,6 +419,8 @@ data:
     stage_dir: ""                            # storage:// staging directory; empty: the system temp directory
     stage_max_file_mb: 256                   # storage:// files larger than this are skipped
     stage_max_total_mb: 1024                 # most staged per load
+    threads: 4                               # per connection (0: DuckDB's default, one per core)
+    memory_limit: 2GB                        # per connection; past it a query spills to disk ("" : 80% of RAM)
   sqlselect:
     dir: ./data/sqlselect
 

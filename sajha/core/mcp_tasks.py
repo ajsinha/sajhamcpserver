@@ -350,6 +350,16 @@ class TaskStore:
             self._settle(task, status, remote.pop("status_message", None), remote=remote)
             with self._lock:                 # no local runner from here: the remote server runs it
                 self._live.pop(task.task_id, None)
+            if task.terminal:
+                # cancelled while the runner was handing over: the cancel won the record, so the work
+                # the runner started elsewhere (a held task, an armed watch) is cancelled too, not orphaned
+                handler = _REMOTE_HANDLERS.get(str(remote.get("kind")))
+                if handler is not None:
+                    try:
+                        handler.cancel({"task_id": task.task_id, "owner": task.owner, "remote": remote})
+                    except Exception as e:
+                        logger.warning(f"Task {task.task_id}: the remote work of a cancelled task "
+                                       f"could not be cancelled: {e}")
             return
         except InputRequired as ir:
             pending = {k: v for k, v in ir.requests.items() if k not in task.responses}

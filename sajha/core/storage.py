@@ -140,10 +140,28 @@ class LocalStorageBackend(StorageBackend):
         # links inside it (a Kubernetes ConfigMap mount's ..data) still are.
         real = p.resolve()
         out = []
+        linked_dirs: Dict[Path, bool] = {}
+
+        def via_link(f: Path) -> bool:
+            # only a link (the file, or a folder between it and the listed directory) can lead outside,
+            # so the full resolve() (an lstat per path component) runs for those alone: the 5-second
+            # tool monitor lists every config file
+            if f.is_symlink():
+                return True
+            d = f.parent
+            while d != p and d != d.parent:
+                hit = linked_dirs.get(d)
+                if hit is None:
+                    hit = linked_dirs[d] = d.is_symlink()
+                if hit:
+                    return True
+                d = d.parent
+            return False
+
         for f in p.rglob('*'):
-            if not (f.is_file() and fnmatch.fnmatch(f.name, pattern)):
+            if not (fnmatch.fnmatch(f.name, pattern) and f.is_file()):
                 continue
-            if not f.resolve().is_relative_to(real):
+            if via_link(f) and not f.resolve().is_relative_to(real):
                 logger.warning(f'{f}: a link to {f.resolve()}, outside {p}; not listed')
                 continue
             out.append(str(f.relative_to(self.base_dir)))

@@ -253,6 +253,7 @@ class ToolsRegistry:
 
     def _changed(self):
         """The catalog changed: publish now, or once at the end of the enclosing bulk()."""
+        self.bump_generation()
         if getattr(self, '_bulk_depth', 0) > 0:
             self._bulk_dirty = True
             return
@@ -728,6 +729,7 @@ class ToolsRegistry:
         with self._tools_lock:
             previous = self.tools.get(tool.name)
             self.tools[tool.name] = tool
+            self.bump_generation()
             try:                        # the registry serving it: its folder's domain description (domain_text.py)
                 import weakref
                 tool._served_by = weakref.ref(self)
@@ -749,6 +751,7 @@ class ToolsRegistry:
             if tool_name not in self.tools:
                 return                      # nothing changed: nothing to announce
             del self.tools[tool_name]
+            self.bump_generation()
             self.logger.info(f"Tool unregistered: {tool_name}")
         self._changed()
     
@@ -765,15 +768,29 @@ class ToolsRegistry:
         with self._tools_lock:
             return self.tools.get(tool_name)
     
+    #: the catalog cache of get_all_tools is rebuilt at least this often even if no change was announced
+    CATALOG_MAX_AGE_SECONDS = 2.0
+
+    def bump_generation(self) -> None:
+        """Something tools/list shows may have changed: the next get_all_tools rebuilds the catalog."""
+        self.__dict__['_generation'] = self.__dict__.get('_generation', 0) + 1
+
     def get_all_tools(self) -> List[Dict]:
-        """
-        Get all registered tools in MCP format
-        
-        Returns:
-            List of tool dictionaries
-        """
-        with self._tools_lock:
-            return [tool.to_mcp_format() for tool in self.tools.values() if tool.enabled]
+        """Every enabled tool in MCP format, sorted by name. Built once per catalog generation (every
+        register, unregister, enable, disable and announced change bumps it; a tool's own enable() and
+        disable() too) and at least every CATALOG_MAX_AGE_SECONDS, so tools/list does not rebuild
+        hundreds of definitions per request. Callers get their own dicts (shallow copies)."""
+        import time as _time
+        gen = self.__dict__.get('_generation', 0)
+        memo = self.__dict__.get('_catalog_memo')
+        now = _time.monotonic()
+        if memo is None or memo[0] != gen or now - memo[1] > self.CATALOG_MAX_AGE_SECONDS:
+            with self._tools_lock:
+                tools = [tool.to_mcp_format() for tool in self.tools.values() if tool.enabled]
+            tools.sort(key=lambda t: str(t.get('name', '')))
+            memo = (gen, now, tools)
+            self.__dict__['_catalog_memo'] = memo
+        return [dict(t) for t in memo[2]]
     
     def enable_tool(self, tool_name: str) -> bool:
         """
@@ -999,8 +1016,7 @@ class ToolsRegistry:
         while not self._stop_monitor.wait(5):  # pointed elsewhere (as tests do; that is not every file deleted)
             if where() != watched:
                 continue
-            with self.bulk():          # one notification per scan, whatever it found
-                self._scan_once()
+            self._scan_once()          # opens bulk() (and its catalog fingerprint) only when a file changed
 
     def _scan_once(self):
         """One pass of the file monitor (see _monitor_files): the root and every folder."""
@@ -1027,7 +1043,8 @@ class ToolsRegistry:
             for rel in deleted:
                 self.logger.info(f"Tool configuration deleted: {rel}")
             if changed or deleted:
-                self.rescan(changed, deleted)
+                with self.bulk():      # one notification for the whole scan's changes
+                    self.rescan(changed, deleted)
             self._scan_domain_texts()
             if sorted(deep) != idx.ignored():
                 idx.refresh()

@@ -498,12 +498,7 @@ class MCPHandler:
         # SAJHA Net: a local tool quarantined for a contract conflict is not listed (SAJHA Net.md §8.7)
         from sajha.net.integration.catalogs import listed as _net_listed
         all_tools = _net_listed(all_tools)
-        all_tools = sorted(all_tools, key=lambda t: str(t.get('name', '')))
-        if era == 'modern':
-            all_tools = [self._with_task_support(t) for t in all_tools]
-            from sajha.core import mcp_apps
-            if mcp_apps.apps_enabled():
-                all_tools = [self._with_ui_meta(t) for t in all_tools]
+        all_tools = sorted(all_tools, key=lambda t: str(t.get('name', '')))   # already sorted: linear
         if fixtures:
             # Fixtures first so clients that read only page 1 see them
             all_tools = fixture_tools + list(all_tools)
@@ -520,8 +515,20 @@ class MCPHandler:
             start = 0
         
         page = all_tools[start:start + page_size]
-        
+
+        # the 2026-07-28 fields of registry tools, added to the returned page only
         enriched = page
+        if era == 'modern':
+            from sajha.core import mcp_apps
+            apps = mcp_apps.apps_enabled()
+            fixture_names = {t.get('name') for t in fixture_tools}
+            enriched = []
+            for t in page:
+                if t.get('name') not in fixture_names:
+                    t = self._with_task_support(t)
+                    if apps:
+                        t = self._with_ui_meta(t)
+                enriched.append(t)
         result = {"tools": enriched}
         if start + page_size < len(all_tools):
             result['nextCursor'] = str(start + page_size)

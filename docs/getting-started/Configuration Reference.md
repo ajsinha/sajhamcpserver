@@ -163,6 +163,7 @@ Reader: Settings.
 | `auth.credential_files.reload_check_seconds` | `300` (min 1) | `SAJHA_AUTH_CREDENTIAL_FILES_RELOAD_CHECK_SECONDS` | `config/users.json` and `config/apikeys.json` are held in memory by one object each; lookups never read the file. A hand edit is noticed at the next check, at most this many seconds later; changes made on the admin pages apply at once. |
 | `auth.users_file.path` | `config/users.json` | `SAJHA_AUTH_USERS_FILE_PATH` | The administrators' users file; wins over the database (`sajha/auth/users_file.py`). |
 | `auth.api_keys.db_dump_path` | `config/apikeys_db.json` | `SAJHA_AUTH_API_KEYS_DB_DUMP_PATH` | Where the database's keys are dumped (last fallback for key lookup). |
+| `auth.api_keys.usage_flush_seconds` | `5` (min 0.5) | `SAJHA_AUTH_API_KEYS_USAGE_FLUSH_SECONDS` | A database key's `usage_count` and `last_used` are counted in memory and written in one batch this often (`sajha/auth/key_usage.py`), so they show up to this late; nothing is written per request. |
 | `auth.api_keys.db_dump_interval_minutes` | `10` (min 1) | `SAJHA_AUTH_API_KEYS_DB_DUMP_INTERVAL_MINUTES` | How often the dump is written (one worker per interval). |
 | `auth.login.max_failed_attempts` | `5` (min 1) | `SAJHA_AUTH_LOGIN_MAX_FAILED_ATTEMPTS` | Consecutive failed sign-ins that lock an account (`sajha/auth/__init__.py`, `AuthManager.sign_in`). |
 | `auth.login.lockout_minutes` | `15` (min 1) | `SAJHA_AUTH_LOGIN_LOCKOUT_MINUTES` | How long a locked account stays locked. |
@@ -393,6 +394,8 @@ Reader: `sajha/core/config.py::_get` (`Limits.from_config` in `sajha/tools/impl/
 | `data.duckdb.stage_dir` | `""` (SAJHA's temporary folder, `app.tmp_dir`) | `SAJHA_DATA_DUCKDB_STAGE_DIR` | Where a `storage://<prefix>` DuckDB data folder is staged during a load; each load uses a temporary subdirectory and deletes it (`sajha/tools/impl/duckdb_olap_tools_refactored.py`, [Storage Guide](Storage%20Guide.md#duckdb-data-on-the-storage-backend)). |
 | `data.duckdb.stage_max_file_mb` | `256` | `SAJHA_DATA_DUCKDB_STAGE_MAX_FILE_MB` | A `storage://` data file larger than this is skipped (logged). |
 | `data.duckdb.stage_max_total_mb` | `1024` | `SAJHA_DATA_DUCKDB_STAGE_MAX_TOTAL_MB` | The most one load stages; files past it are skipped (logged). |
+| `data.duckdb.threads` | `4` (code default: the smaller of 4 and the number of cores) | `SAJHA_DATA_DUCKDB_THREADS` | Threads of every DuckDB connection SAJHA opens (`sajha/core/paths.py::duckdb_connect`); `0` leaves DuckDB's default, one per core, per connection. |
+| `data.duckdb.memory_limit` | `2GB` | `SAJHA_DATA_DUCKDB_MEMORY_LIMIT` | Memory of every DuckDB connection; a query past it spills to SAJHA's temporary folder. Empty leaves DuckDB's default, 80% of RAM per connection. |
 | `data.sqlselect.dir` | `./data/sqlselect` | YAML only | Referenced as `${data.sqlselect.dir}` by the sqlselect tool configs. |
 
 ## sanctions

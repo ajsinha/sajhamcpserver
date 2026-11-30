@@ -7,7 +7,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.18.0
+    app.kubernetes.io/version: 8.19.0
     app.kubernetes.io/part-of: sajha
   annotations:
     helm.sh/resource-policy: keep
@@ -25,7 +25,7 @@ metadata:
   labels:
     app.kubernetes.io/name: sajha
     app.kubernetes.io/instance: sajha
-    app.kubernetes.io/version: 8.18.0
+    app.kubernetes.io/version: 8.19.0
     app.kubernetes.io/part-of: sajha
 spec:
   replicas: 1
@@ -44,7 +44,7 @@ spec:
         app.kubernetes.io/instance: sajha
         app.kubernetes.io/component: server
       annotations:
-        checksum/config: 13b90bc53feb267272f0e573feaef835ed1b6d88bbb058f9f7ac18994d3ff375
+        checksum/config: 5df337d10ac72c05b57276308ae81811746e688f9a553227e36ee304aa9fc55c
     spec:
       serviceAccountName: sajha
       automountServiceAccountToken: false
@@ -60,7 +60,7 @@ spec:
           type: RuntimeDefault
       initContainers:
       - name: seed
-        image: ghcr.io/ajsinha/sajhamcpserver:8.18.0
+        image: ghcr.io/ajsinha/sajhamcpserver:8.19.0
         imagePullPolicy: IfNotPresent
         command:
         - python
@@ -92,7 +92,7 @@ spec:
           mountPath: /seed/impl
       containers:
       - name: sajha
-        image: ghcr.io/ajsinha/sajhamcpserver:8.18.0
+        image: ghcr.io/ajsinha/sajhamcpserver:8.19.0
         imagePullPolicy: IfNotPresent
         args:
         - --host

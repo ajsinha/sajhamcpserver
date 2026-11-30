@@ -110,7 +110,8 @@ def _forward_rules_raw() -> List[Dict[str, Any]]:
             path = Path.cwd() / path
         try:
             import yaml
-            data = ((yaml.safe_load(path.read_text(encoding='utf-8')) or {}).get('notices') or {}).get('forward')
+            from sajha.core.config import load_yaml_file
+            data = ((load_yaml_file(path) or {}).get('notices') or {}).get('forward')
         except Exception:
             data = None
     return [r for r in data if isinstance(r, dict)] if isinstance(data, list) else []

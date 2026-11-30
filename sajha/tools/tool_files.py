@@ -155,6 +155,7 @@ class ToolFileIndex:
         self._st = storage
         self._lock = threading.RLock()
         self._names: Dict[str, str] = {}        # rel -> tool name, for every file at an allowed depth
+        self._by: Dict[str, set] = {}           # tool name -> rels: paths_of without a scan (tools/list asks per tool)
         self._deep: List[str] = []              # files nested deeper than one folder
         self._bad: List[str] = []               # files in a folder whose name is not allowed
 
@@ -206,9 +207,21 @@ class ToolFileIndex:
                 names[rel] = known[rel]
             else:
                 names[rel] = self._read_name(rel)
+        by: Dict[str, set] = {}
+        for rel, name in names.items():
+            by.setdefault(name, set()).add(rel)
         with self._lock:
-            self._names, self._deep, self._bad = names, sorted(deep), sorted(bad)
+            self._names, self._deep, self._bad, self._by = names, sorted(deep), sorted(bad), by
         return self
+
+    def _unindex(self, rel: str) -> None:
+        old = self._names.get(rel)
+        if old is not None:
+            rels = self._by.get(old)
+            if rels is not None:
+                rels.discard(rel)
+                if not rels:
+                    self._by.pop(old, None)
 
     def _in_bad_folder(self, rel: str) -> bool:
         """True for a file one folder down whose folder name is not allowed."""
@@ -229,10 +242,13 @@ class ToolFileIndex:
         folder, ok = self.split(rel)
         if ok:
             with self._lock:
+                self._unindex(rel)
                 self._names[rel] = name
+                self._by.setdefault(name, set()).add(rel)
 
     def forget(self, rel: str) -> None:
         with self._lock:
+            self._unindex(rel)
             self._names.pop(rel, None)
 
     # questions
@@ -254,7 +270,7 @@ class ToolFileIndex:
 
     def paths_of(self, name: str) -> List[str]:
         with self._lock:
-            return sorted(rel for rel, n in self._names.items() if n == name)
+            return sorted(self._by.get(name, ()))
 
     def path_of(self, name: str) -> Optional[str]:
         """The file of ``name`` when exactly one file has it."""

@@ -92,7 +92,8 @@ def _raw_section() -> Dict[str, Any]:
         return {}
     try:
         import yaml
-        data = yaml.safe_load(path.read_text(encoding='utf-8')) or {}
+        from sajha.core.config import load_yaml_file
+        data = load_yaml_file(path) or {}
     except Exception as e:
         logger.warning(f'observability: cannot read {path}: {e}')
         return {}

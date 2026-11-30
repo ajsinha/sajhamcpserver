@@ -12,6 +12,7 @@ as exactly one read-only statement (``sajha/olap/sql_safety.py``).
 
 import os
 import re
+import threading
 import duckdb
 from typing import Dict, Any, List, Optional
 from datetime import datetime
@@ -29,6 +30,10 @@ _LOADERS = {
 # the parser check; this list only gives a clearer message.
 _FORBIDDEN_WORDS = ('DROP', 'DELETE', 'UPDATE', 'INSERT', 'CREATE', 'ALTER', 'TRUNCATE')
 _FORBIDDEN_RE = re.compile(r'\b(' + '|'.join(_FORBIDDEN_WORDS) + r')\b', re.IGNORECASE)
+
+
+_SHARED: Dict[tuple, Any] = {}          # (folder, sources, file times) -> the shared in-memory database
+_SHARED_LOCK = threading.Lock()
 
 
 class SqlSelectBaseTool(BaseMCPTool):
@@ -51,25 +56,44 @@ class SqlSelectBaseTool(BaseMCPTool):
         self._initialize_connection()
     
     def _initialize_connection(self):
-        """Initialize DuckDB connection and load data sources"""
+        """Open (or share) the in-memory database holding the data sources, and take a cursor on it.
+
+        The sqlselect tools name the same folder and sources, so they share one DuckDB database instead
+        of each loading its own copy with its own threads (performance review 8.19.0); each tool gets its
+        own cursor. The database is keyed by the folder, the sources and their files' modification
+        times, so a changed file is loaded again when the tools are."""
         try:
-            # Create in-memory DuckDB connection
-            self.connection = duckdb_connect(':memory:')
-            
-            # Ensure data directory exists
             os.makedirs(self.data_directory, exist_ok=True)
-            
-            # Register all configured data sources, then cut off file and network access
-            self._register_data_sources()
-            self.connection.execute("SET enable_external_access = false")
-            self.connection.execute("SET lock_configuration = true")
-            
+            key = self._db_key()
+            with _SHARED_LOCK:
+                base = _SHARED.get(key)
+                if base is None:
+                    base = duckdb_connect(':memory:')
+                    self.connection = base
+                    # Register all configured data sources, then cut off file and network access
+                    self._register_data_sources()
+                    base.execute("SET enable_external_access = false")
+                    base.execute("SET lock_configuration = true")
+                    for old in [k for k in _SHARED if k[0] == key[0] and k[1] == key[1]]:
+                        _SHARED.pop(old, None)          # an older load of the same sources
+                    _SHARED[key] = base
+            self.connection = base.cursor()
             self.logger.info(f"DuckDB connection initialized for {self.name}")
-            
+
         except Exception as e:
             self.logger.error(f"Failed to initialize DuckDB connection: {str(e)}", exc_info=True)
             raise Exception(f"Failed to initialize DuckDB connection: {str(e)}")
     
+    def _db_key(self) -> tuple:
+        import json as _json
+        times = []
+        for cfg in self.data_sources.values():
+            try:
+                times.append(os.path.getmtime(os.path.join(self.data_directory, cfg['file'])))
+            except Exception:
+                times.append(None)
+        return (os.path.abspath(self.data_directory), _json.dumps(self.data_sources, sort_keys=True), tuple(times))
+
     def _register_data_sources(self):
         """Copy each configured data source into a DuckDB table (not a view over the file:
         the file functions are switched off once the sources are loaded)."""

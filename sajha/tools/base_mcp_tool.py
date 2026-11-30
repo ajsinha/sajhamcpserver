@@ -162,12 +162,21 @@ class BaseMCPTool(ABC):
     def enable(self):
         """Enable the tool"""
         self._enabled = True
+        self._catalog_changed()
         self.logger.info(f"Tool enabled: {self.name}")
     
     def disable(self):
         """Disable the tool"""
         self._enabled = False
+        self._catalog_changed()
         self.logger.info(f"Tool disabled: {self.name}")
+
+    def _catalog_changed(self) -> None:
+        """Tell the registry serving this tool that tools/list changed (its catalog cache)."""
+        ref = getattr(self, '_served_by', None)
+        reg = ref() if callable(ref) else None
+        if reg is not None and hasattr(reg, 'bump_generation'):
+            reg.bump_generation()
     
     @abstractmethod
     def execute(self, arguments: Dict[str, Any]) -> Any:

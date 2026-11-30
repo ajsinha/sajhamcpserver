@@ -287,6 +287,18 @@ def duckdb_temp_directory() -> str:
     return os.path.join(tmp_dir(), f'{tmp_prefix("duckdb")}{next(_counter)}')
 
 
+def duckdb_limits():
+    """(threads, memory_limit) for every DuckDB connection SAJHA opens: ``data.duckdb.threads`` (default
+    the smaller of 4 and the number of cores; 0 leaves DuckDB's own default, one per core) and
+    ``data.duckdb.memory_limit`` (default ``2GB``; empty leaves DuckDB's 80% of RAM). A query past the
+    memory limit spills to the temporary directory."""
+    from sajha.core.config import _get, _int
+    cores = os.cpu_count() or 1
+    threads = _int('data.duckdb.threads', min(4, cores))
+    memory = (_get('data.duckdb.memory_limit', '2GB') or '').strip()
+    return (max(0, threads), memory)
+
+
 def duckdb_connect(database: str = ':memory:', read_only: bool = False, config: Optional[Dict[str, Any]] = None):
     """``duckdb.connect`` with ``temp_directory`` under SAJHA's temp folder. DuckDB refuses to set
     ``temp_directory`` once external access is off, so ``enable_external_access: False`` and
@@ -297,6 +309,13 @@ def duckdb_connect(database: str = ':memory:', read_only: bool = False, config: 
     no_external = 'enable_external_access' in cfg and not cfg.pop('enable_external_access')
     lock = bool(cfg.pop('lock_configuration', False))
     cfg.setdefault('temp_directory', duckdb_temp_directory())
+    # bounded per connection (data.duckdb.threads / memory_limit): by default DuckDB starts a thread per
+    # core and may use 80% of RAM for EVERY connection, and SAJHA opens about a dozen at start-up
+    threads, memory_limit = duckdb_limits()
+    if threads:
+        cfg.setdefault('threads', threads)
+    if memory_limit:
+        cfg.setdefault('memory_limit', memory_limit)
     conn = duckdb.connect(database, read_only=read_only, config=cfg)
     try:
         if no_external:

@@ -940,6 +940,11 @@ class SajhaMCPServerWebApp:
         except Exception as e:
             logger.debug(f'snapshots shutdown: {e}')
         try:
+            from sajha.auth.key_usage import shutdown as _key_usage_shutdown
+            _key_usage_shutdown()
+        except Exception as e:
+            logger.debug(f'API key usage shutdown: {e}')
+        try:
             from sajha.streams.runtime import shutdown_streams
             shutdown_streams()
         except Exception as e:

@@ -96,31 +96,60 @@ class ExecutionReplayStore:
     Each entry: {tool_name, arguments, result, duration_ms, timestamp, user_id, success}
     """
 
+    #: arguments larger than this (as JSON) are kept as a preview, not whole
+    MAX_ARGUMENT_BYTES = 4096
+
     def __init__(self, max_per_tool: int = 20, max_total: int = 5000):
+        self._max_per_tool = max_per_tool
         self._store: Dict[str, deque] = defaultdict(lambda: deque(maxlen=max_per_tool))
         self._max_total = max_total
         self._total_count = 0
+        self._live = 0                          # entries held now (max_total bounds it)
+        self._order: deque = deque()            # (tool, id) in arrival order, to evict the oldest overall
         self._lock = threading.Lock()
 
     def record(self, tool_name: str, arguments: Dict, result: Any,
                duration_ms: float, user_id: str = None, success: bool = True):
-        """Record a tool execution for replay."""
-        # Hash arguments for dedup display (don't store raw if sensitive)
-        args_hash = hashlib.md5(json.dumps(arguments, sort_keys=True, default=str).encode()).hexdigest()[:8]
+        """Record a tool execution for replay. The result is serialised once (for its size and preview);
+        large arguments are kept as a preview; at most ``max_per_tool`` entries per tool and ``max_total``
+        overall are held, the oldest dropped first."""
+        args_text = json.dumps(arguments, sort_keys=True, default=str)
+        args_hash = hashlib.md5(args_text.encode()).hexdigest()[:8]
+        if len(args_text) > self.MAX_ARGUMENT_BYTES:
+            arguments = {'_truncated': True, 'bytes': len(args_text),
+                         'preview': args_text[:self.MAX_ARGUMENT_BYTES // 2]}
+        try:
+            text = json.dumps(result, default=str) if result else ''
+        except Exception:
+            text = str(result)
+        eid = f"{tool_name}:{args_hash}:{int(time.time()*1000)}"
         entry = {
-            'id': f"{tool_name}:{args_hash}:{int(time.time()*1000)}",
+            'id': eid,
             'tool_name': tool_name,
             'arguments': arguments,
-            'result_preview': self._preview(result),
-            'result_size': len(json.dumps(result, default=str)) if result else 0,
+            'result_preview': text[:200] + ('...' if len(text) > 200 else ''),
+            'result_size': len(text),
             'duration_ms': round(duration_ms, 1),
             'timestamp': time.time(),
             'user_id': user_id,
             'success': success,
         }
         with self._lock:
-            self._store[tool_name].append(entry)
+            q = self._store[tool_name]
+            if len(q) < self._max_per_tool:
+                self._live += 1                 # a full deque drops its oldest itself
+            q.append(entry)
+            self._order.append((tool_name, eid))
             self._total_count += 1
+            while self._live > self._max_total and self._order:
+                old_tool, old_id = self._order.popleft()
+                oq = self._store.get(old_tool)
+                if oq and oq[0]['id'] == old_id:  # still held (not already dropped by its own deque)
+                    oq.popleft()
+                    self._live -= 1
+            if len(self._order) > 4 * self._max_total:     # forget ids of entries long gone
+                held = {e['id'] for dq in self._store.values() for e in dq}
+                self._order = deque(x for x in self._order if x[1] in held)
 
     def get_history(self, tool_name: str) -> List[Dict]:
         """Get execution history for a tool (most recent first)."""
