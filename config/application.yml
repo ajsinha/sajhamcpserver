@@ -333,6 +333,29 @@ mcp:
   apps:
     enabled: true
 
+# ── A2A (POST /a2a, /.well-known/agent.json) ─────────────────────────────────
+# Every key: docs/getting-started/Configuration Reference.md; methods: docs/protocol/API Reference.md
+a2a:
+  # message/stream and tasks/resubscribe (SSE). Open streams count against
+  # mcp.subscriptions.max_streams. Env: SAJHA_A2A_STREAMING_ENABLED=false
+  streaming:
+    enabled: true
+    keepalive_seconds: 15        # an SSE comment line while a stream is idle
+    max_stream_seconds: 900      # a stream ends after this; tasks/resubscribe re-attaches
+  # tasks/pushNotificationConfig/*: SAJHA POSTs the Task to a caller's webhook when its
+  # state moves (token header, HMAC signature, retries, audited). Off by default: it is
+  # an outbound call to a URL the caller chooses. Env: SAJHA_A2A_PUSH_ENABLED=true
+  push:
+    enabled: false
+    max_attempts: 4              # per notification (retried on network errors, 408, 429, 5xx)
+    backoff_seconds: 2           # first retry waits this long, then doubles
+    timeout_seconds: 10          # per attempt
+    max_configs_per_task: 5
+    workers: 4                   # delivery threads per process
+    # URLs pass the outbound fetch guard (tools.outbound.*); private addresses are
+    # refused as well unless this is true (or the host is in tools.outbound.exempt_hosts)
+    allow_private_networks: false
+
 # ── Config Paths ─────────────────────────────────────────────────────────────
 
 config:

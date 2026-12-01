@@ -215,7 +215,82 @@ curl http://localhost:3002/.well-known/oauth-authorization-server
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/.well-known/agent.json` | optional | A2A agent card. Skills are the first 50 tools the caller may see; an anonymous caller gets the anonymous policy (`mcp.anonymous.*`), so by default a generic card with no skills. |
-| POST | `/a2a` | optional | A2A JSON-RPC: `tasks/send`, `tasks/get`, `tasks/cancel`. Without credentials the anonymous policy applies (`mcp.anonymous.*`, 401 when disabled); a tool runs only with execute access; tasks are visible to their creator (and admins). |
+| POST | `/a2a` | optional | A2A JSON-RPC (methods below). Without credentials the anonymous policy applies (`mcp.anonymous.*`, 401 when disabled); a tool runs only with execute access; tasks are visible to their creator (and admins). |
+
+The card declares `protocolVersion` (A2A 0.3.0) and the method names and shapes follow that
+version. `capabilities.streaming` follows `a2a.streaming.enabled` and
+`capabilities.pushNotifications` follows `a2a.push.enabled`
+([Configuration Reference](../getting-started/Configuration%20Reference.md#a2a)).
+
+| Method | Params | Result |
+|---|---|---|
+| `message/send` | `MessageSendParams`: `message` (`parts`: `text` and `data` parts), optional `configuration.pushNotificationConfig` | the `Task` when the call has finished (or, for a watch, while it is armed) |
+| `tasks/send` | the same, under the name used before A2A 0.2; `sessionId` and a part's `type` are still read | the `Task` |
+| `message/stream` | as `message/send` | an SSE stream (below) |
+| `tasks/get` | `{id}` | the `Task` |
+| `tasks/cancel` | `{id}` | the `Task`, now `canceled`; `-32002` when it has already finished |
+| `tasks/resubscribe` | `{id}` | an SSE stream: the `Task` as it is now, then its events from then on |
+| `tasks/pushNotificationConfig/set` | `TaskPushNotificationConfig`: `taskId`, `pushNotificationConfig` (`url`, optional `id`, `token`, `authentication` `{schemes, credentials}`) | the stored config, with its `id` and `token` (one is made when none was given); `credentials` are never returned |
+| `tasks/pushNotificationConfig/get` | `{id, pushNotificationConfigId?}` | one of the caller's configs for the task |
+| `tasks/pushNotificationConfig/list` | `{id}` | the caller's configs for the task |
+| `tasks/pushNotificationConfig/delete` | `{id, pushNotificationConfigId}` | `null` |
+
+**Which tool runs.** A `data` part `{"skill": "<tool>", "arguments": {...}}` names the tool and
+its arguments. Otherwise the first tool whose name appears in the text runs, with a `data` part
+(if any) as its arguments. With no tool named the answer lists the tools the caller may run. The
+`Task` carries `id`, `contextId` (the message's `contextId`, else the task id), `status`
+(`state`, `timestamp`, `message` on failure), `artifacts` (the tool's result as a `text` part,
+plus a `data` part when it is an object or list) and, for a watch, `metadata["sajha.watch_id"]`.
+The legacy `sessionId` is kept beside `contextId`.
+
+**Streaming.** Each SSE `data:` line is a JSON-RPC response whose `result` is the `Task` (first),
+a `TaskStatusUpdateEvent` (`kind: "status-update"`) or a `TaskArtifactUpdateEvent`
+(`kind: "artifact-update"`). A tool call streams `working`, a `working` update per progress report
+of the tool (`report_progress`, text `progress <n>/<total>: <message>`), the result artifact, then
+the final status with `final: true`, after which the stream ends. A comment line
+(`: keep-alive`) is sent after `a2a.streaming.keepalive_seconds` without an event, and a stream
+ends after `a2a.streaming.max_stream_seconds` even when its task has not finished. The task runs
+on when its client goes away. Events are kept per task in the state store (the last 200, until a
+day after the last one) and a new one wakes followers through the change bus, so `tasks/resubscribe` works from any
+worker with a shared state store. Open streams count against `mcp.subscriptions.max_streams`.
+`tasks/cancel` marks the task `canceled`; a tool still running on the same worker sees
+`is_cancelled()`.
+
+**Push notifications** (`sajha/a2a/push.py`). When a task's state changes, SAJHA POSTs the
+`Task` (`Content-Type: application/json`) to each config registered for it, off the request
+path, with these headers:
+
+| Header | Value |
+|---|---|
+| `X-A2A-Notification-Token` | the config's `token` |
+| `Authorization` | `Bearer <credentials>` or `Basic <credentials>` when `authentication.schemes` names one and `credentials` is set |
+| `X-Sajha-Timestamp` | Unix seconds |
+| `X-Sajha-Signature` | `sha256=` HMAC-SHA256 of `<timestamp>.<body>` keyed with the token: the signing of workflow webhooks |
+| `X-Sajha-Delivery` | one id per notification, the same on each retry |
+
+A network error, 408, 429 or 5xx is retried with exponential backoff up to
+`a2a.push.max_attempts`. Every attempt is audited (`a2a.push.attempt`; setting and deleting a
+config are `a2a.push.config.set` and `a2a.push.config.delete`), and outcomes are counted in
+`sajha_a2a_push_deliveries_total`. The URL passes the outbound fetch guard when it is set and
+again on each delivery; private addresses are refused too unless
+`a2a.push.allow_private_networks`. Configs are kept per task in the state store, and a caller
+lists, reads and deletes only their own. A retry waiting on a worker that stops is lost. The
+client SDK's `verify_push_notification` checks the token, signature and timestamp
+([Client SDK Guide](../clients/Client%20SDK%20Guide.md#8-a2a-client-a2aclient)).
+
+**Watches.** A message that runs `sajha_stream_watch` (`action: create`) binds the watch to the
+task: the task stays `working` until the watch first fires, then gets an artifact named
+`watch fire` with the fire record and completes, and the push and stream events go out. A watch
+that expires first completes the task with `fired: false`, and one deleted another way cancels
+it, both when the task is next read (`tasks/get`, `tasks/resubscribe`); `tasks/cancel` deletes
+the watch
+([Streaming Tools](../architecture/Streaming%20Tools.md#6-watches)).
+
+```bash
+curl -N http://localhost:3002/a2a -H 'X-API-Key: sja_...' -H 'Accept: text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"message/stream","params":{"message":{"role":"user",
+       "messageId":"m1","parts":[{"kind":"data","data":{"skill":"calc_capm","arguments":{}}}]}}}'
+```
 
 ---
 

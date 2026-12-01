@@ -301,7 +301,8 @@ sent only when the request's `_meta` carries `io.modelcontextprotocol/logLevel`.
 | HTTP+SSE (2024-11-05) | on the session's SSE stream (`GET /mcp/sse`), ahead of the response | `notifications/cancelled` POSTed with `?session=` |
 | WebSocket | messages on the socket, ahead of the response | `notifications/cancelled` on the socket, or closing it |
 | 2025-11-25 stdio | notification lines before the response line | `notifications/cancelled` |
-| REST `POST /api/tools/execute`, A2A `tasks/send` | none: buffered, the final result only | none (the call's deadline bounds it) |
+| REST `POST /api/tools/execute`, A2A `message/send` (`tasks/send`) | none: buffered, the final result only | none (the call's deadline bounds it); A2A `tasks/cancel` marks the task canceled and a tool running on the same worker sees `is_cancelled()` |
+| A2A `message/stream` | `working` status updates on the SSE answer | A2A `tasks/cancel` (as above); closing the stream does not stop the task |
 
 On the WebSocket every `tools/call` runs in a worker thread as its own task, so calls on
 one socket overlap and a slow or remote tool never holds up the event loop. A tool sees

@@ -26,8 +26,9 @@ from their (thread-pool) ``execute`` via the module-level helpers::
 
 The session-based transports (2025-11-25 Streamable HTTP, 2024-11-05 HTTP+SSE, WebSocket and
 2025-11-25 stdio) install a :class:`TransportToolContext` around ``tools/call``, so the same helpers
-reach their clients too (a remote SAJHA Net tool relays its host's events through it); REST and A2A
-are buffered and install none. Cancellation there is ``notifications/cancelled``
+reach their clients too (a remote SAJHA Net tool relays its host's events through it); REST is
+buffered and installs none. ``/a2a`` installs a plain context whose progress becomes A2A ``working``
+status updates on the task's event stream (sajha/routes/a2a_routes.py). Cancellation there is ``notifications/cancelled``
 (:mod:`sajha.core.mcp_cancellation`), which :func:`is_cancelled` also consults.
 """
 
