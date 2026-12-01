@@ -112,7 +112,8 @@ class WatchService:
         if not topics.enabled(topic.base):
             raise StreamError(f'the topic {topic.base} is not enabled')
         cond = self._parse_condition(args.get('condition'))
-        mine = [w for w in self._all() if w.get('owner') == caller.user_id and w.get('state') in ('armed', 'paused')]
+        owner = self.streams.owner()          # across a net: the net binding (sajha/net/integration/streams.py)
+        mine = [w for w in self._all() if w.get('owner') == owner and w.get('state') in ('armed', 'paused')]
         if len(mine) >= settings.get('watches.max_per_user'):
             raise StreamError(f'you have {len(mine)} watches, the most allowed (streams.watches.max_per_user)')
         max_fires = max(1, int(args.get('max_fires') or 1))
@@ -137,14 +138,18 @@ class WatchService:
                 raise StreamError('a watch may start only a workflow you own (or, as an administrator, any)')
         now = _now()
         wid = 'sw_' + secrets.token_urlsafe(10)
-        rec = {'id': wid, 'owner': caller.user_id, 'roles': list(caller.roles or ()), 'tool': tool.name,
+        rec = {'id': wid, 'owner': owner, 'roles': list(caller.roles or ()), 'tool': tool.name,
                'topic': topic.name, 'base': topic.base, 'args': topic.args, 'condition': cond,
                'state': 'armed', 'created': now, 'expires': now + ttl, 'fires': 0, 'max_fires': max_fires,
                'cooldown_seconds': cooldown, 'last_fire': None,
                'workflow': workflow or None, 'label': str(args.get('label') or '')[:200]}
+        from sajha.streams.service import net_binding
+        nb = net_binding()
+        if nb:
+            rec['net'] = dict(nb.get('record') or {})
         self.streams._touch_topic(topic)
         self.store.set(K(wid), rec, ttl=ttl + 3600)
-        self.streams._audit('stream.watch.create', caller.user_id, {'id': wid, 'topic': topic.name, 'tool': tool.name},
+        self.streams._audit('stream.watch.create', owner, {'id': wid, 'topic': topic.name, 'tool': tool.name},
                             'success', condition=cond, max_fires=max_fires, workflow=(workflow or {}).get('name'))
         self.streams.ensure_source(topic)
         out = {'watch_id': wid, 'state': 'armed', 'expires_at': int(now + ttl), 'resource': URI + wid,
@@ -181,7 +186,7 @@ class WatchService:
     def _get_own(self, wid: Any) -> Dict[str, Any]:
         from sajha.streams.service import StreamError
         w = self.store.get(K(wid)) if isinstance(wid, str) and wid.startswith('sw_') else None
-        if not isinstance(w, dict) or w.get('owner') != self._caller().user_id:
+        if not isinstance(w, dict) or w.get('owner') != self.streams.owner():
             raise StreamError('unknown watch_id')
         return w
 
@@ -195,11 +200,18 @@ class WatchService:
 
     def tool_call(self, args: Dict[str, Any]) -> Dict[str, Any]:
         self.streams.refuse_net()
+        from sajha.streams.service import StreamError, net_binding
+        nb = net_binding()
+        if nb is not None and not nb.get('watches'):
+            raise StreamError('watches are not offered across SAJHA Net here')
         action = args.get('action') or 'create'
         if action == 'create':
             return self.create(args)
         if action == 'list':
-            me = self._caller().user_id
+            me = self.streams.owner()
+            if nb is not None:                 # the home follows its watches with this call: their recent fires too
+                return {'watches': [dict(self.view(w), recent_fires=self.fires(w['id'])[-5:])
+                                    for w in self._all() if w.get('owner') == me]}
             return {'watches': [self.view(w) for w in self._all() if w.get('owner') == me]}
         w = self._get_own(args.get('watch_id'))
         if action == 'get':
@@ -230,7 +242,7 @@ class WatchService:
 
     # administrators
     def admin_list(self) -> List[Dict[str, Any]]:
-        return sorted((dict(self.view(w), owner=w.get('owner')) for w in self._all()),
+        return sorted((dict(self.view(w), owner=w.get('owner'), net=w.get('net')) for w in self._all()),
                       key=lambda w: w.get('created') or 0)
 
     def admin_action(self, wid: str, action: str, actor: str) -> Dict[str, Any]:

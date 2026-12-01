@@ -379,9 +379,12 @@ PAGE_HELP: dict = {
         'terms': ['Stream topic', 'Stream event log', 'Materialized topic', 'Peek read', 'Configuration ceiling'],
         'guide': 'Streaming Tools.md'},
     'admin_streams_subscriptions_page': {
-        'what': 'Open stream subscriptions: who holds each, its tool and topic, how far its cursor is behind the head '
-                'and what it has been served; force-close one with a reason its owner sees.',
-        'terms': ['Stream subscription', 'Stream cursor', 'Stop reason', 'Audit log'],
+        'what': 'Open stream subscriptions: who holds each, where it was opened from (this server or another '
+                'instance of a SAJHA Net), its tool and topic, how far its cursor is behind the head and what it has '
+                'been served; force-close one with a reason its owner sees. Below, the remote handles this '
+                'server\'s users hold at other instances.',
+        'terms': ['Stream subscription', 'Stream cursor', 'Stop reason', 'Remote handle', 'Net binding',
+                  'Audit log'],
         'guide': 'Streaming Tools.md'},
     'admin_streams_watches_page': {
         'what': 'Stream watches: the condition each watches, its owner, state, fires and workflow hand-off; pause, '

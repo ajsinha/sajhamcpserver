@@ -331,6 +331,7 @@ nets MAY offer different features in each). Peers use a feature only when **both
 | `mrtr` | Relays multi-round input requests (`input_required` results) of forwarded calls. |
 | `tasks` | Accepts task-augmented forwarded calls (the MCP tasks extension) for the resolved user. |
 | `reexport` | May offer into this net, and accepts calls to, tools it imported from other participants (§16). |
+| `streams` | Uses streaming tools of other participants (§15.11): understands the stream offer in catalog metadata and sends the `subscribe` and `continues` markers. A host offers a streaming tool only to a participant that lists it. |
 | `token_exchange` | Serves `POST /sajhanet/v1/token` and accepts `Sajha-Net-User-Token` (§15.9). |
 | `ca` | Is the CA participant and serves §14. |
 
@@ -340,7 +341,8 @@ SAJHA (target S) lists, per net: `gossip` (with the `gossip` membership), `ca` (
 the net), and `streaming`, `progress`, `cancellation` and `mrtr` (unless `sajhanet.streaming.enabled` is
 off; a sponsored participant lists `mrtr` with its sponsor), `visibility` (with key directories, unless
 `sajhanet.visibility.enabled` is off) and `tasks` (unless `sajhanet.tasks.enabled` or `mcp.tasks.enabled`
-is off; not for a sponsored participant). It does not list `llm_tools`; its LLM tools carry
+is off; not for a sponsored participant), and `streams` (when `sajhanet.streams.consume` is on). It does not
+list `llm_tools`; its LLM tools carry
 `llm_tool: true` in their catalog metadata (§10.2) all the same.
 
 `user_identity` lists the identity resolvers the participant accepts as a host and can produce as a
@@ -1259,8 +1261,9 @@ Response:
 - Each tool's `_meta["io.sajha/net"]` is set by the host: `instance` (itself), `data_classes`
   (a summary; the authoritative marks are `x-sajha-data-class` on schema properties, design §12),
   `llm_tool`, health and latency, `per_user_results` (results differ per user, so a home cache must be
-  keyed by user), hashes of the schema and description, and `origin` only for a re-exported tool
-  (§16).
+  keyed by user), hashes of the schema and description, `origin` only for a re-exported tool
+  (§16), and `stream` only for a streaming tool offered to a participant that lists `streams` (the
+  stream offer, §15.11). The stream offer is outside the contract, so it may differ per peer.
 - **`version`** is the tool's version as the host declares it (SAJHA: the registered config's own
   `version`). It is informational, for display and audit only: it does not take part in resolution,
   fallback or the contract rule, and two versions of a name are never offered side by side as
@@ -1807,6 +1810,11 @@ A host MUST apply these steps in order and stop at the first refusal (codes in �
 
 A tool's own failure is an ordinary MCP result with `isError: true`, not a net refusal.
 
+A call that opens or continues a stream (§15.11) has its `subscribe` or `continues` marker checked
+between steps 7 and 8 (`-32602 stream_unknown | stream_closed | stream_misaddressed`), and steps 8 and 9
+then apply to the streaming tool it belongs to; SAJHA's stream rules (who may open, limits, classified
+data) are part of step 10.
+
 Every refusal in steps 1 to 10 happens before the tool is invoked and MUST carry `executed: false`
 (§17.1); a refusal in step 12 happens after it and MUST carry `executed: true`. Independently of these
 steps, a host that is shutting down, overloaded or over its rate limit MAY refuse a forwarded call at
@@ -2066,6 +2074,66 @@ it arrives; a home's caller receives the events on every MCP transport that can 
 HTTP and stdio, 2025-11-25 HTTP with SSE and stdio, HTTP+SSE, WebSocket); REST and A2A callers receive
 the final result only.
 
+### 15.11 Streams across a net
+
+A **streaming tool** (calling it opens a subscription to a feed that the host keeps: an event log, a
+state view, window digests) MAY be used from another participant. Everything here is additive and
+defined for 2026-07-28 hops only; a participant that does not list `streams` (§6.2) never receives a
+streaming tool in a catalog and never sees any of it. The data never travels as a relayed stream: each
+read is one forwarded `tools/call` with one signed result.
+
+**Stream offer.** A host offers a streaming tool only to a participant that lists `streams`, and puts a
+`stream` object in the tool's `_meta["io.sajha/net"]` (§10.2):
+
+| Member | Meaning |
+|---|---|
+| `modes` | REQUIRED. The read modes offered to this participant: `state`, `digest`, `events` (raw events) |
+| `default_mode` | The mode an open without `mode` gets, when it is offered |
+| `key_arguments` | The arguments that name the feed (one subscription per distinct value) |
+| `classified` | `redact` (classified fields of every event are redacted before any filter or digest reads them) or `digest_only`; absent: the events carry no data class |
+| `watches` | Whether watches may be armed on it through the net |
+| `max_wait_ms` | The longest wait of one read the host honours |
+
+**Open.** The home calls the streaming tool with `_meta["io.sajha/net"].subscribe = {"handle": <h>}`,
+`<h>` being a handle the home issued (`sn_` and at most 64 characters). The host holds the subscription
+for `<net>/<home>/<resolved user>` and records `<h>` with it; its result is the stream service's open
+result (`stream_id`, the host's subscription id; `cursor`, the host's own signed cursor; the first
+result) plus `transcript_digest`. A host refuses an open without `subscribe` (`stream_misaddressed`).
+
+**Continue.** Every later read, close or watch call is a forwarded `tools/call` of a **shared stream
+tool** (`sajha_stream_read`, `sajha_stream_close`, `sajha_stream_watch`), which a host never exports,
+with `_meta["io.sajha/net"].continues` naming what it continues:
+
+| `continues` | Tool | Arguments must hold |
+|---|---|---|
+| `{"subscription": <host subscription>, "handle": <h>}` | `sajha_stream_read`, `sajha_stream_close` | `stream_id` equal to the subscription |
+| `{"watch": "new"}` | `sajha_stream_watch` | `action: "create"`, `tool`: the streaming tool's published name |
+| `{"watch": "*", "tool": <streaming tool>}` | `sajha_stream_watch` | `action: "list"` (the user's watches, with their recent fires) |
+| `{"watch": <host watch id>}` | `sajha_stream_watch` | `action` `get`, `pause`, `resume` or `delete`, `watch_id` equal to it |
+
+The host runs §15.4 steps 1 to 6 as for any call, then checks the marker, then runs steps 8 and 9 (tool
+blocks, export rules, quarantine) for the **streaming tool** the subscription or watch belongs to, not
+for the shared tool. A subscription or watch held for another net, sending participant or resolved user
+is answered as if it did not exist. A call on a 2025-11-25 hop carrying either marker is refused
+(`unsupported_version`); a home never sends one.
+
+**Refusals** (§17.1, code `-32602`, `side: host`, `executed: false`):
+
+| Reason | When |
+|---|---|
+| `stream_unknown` | The subscription or watch is not held for this net, sending participant and user (or has expired), or the host does not serve streams |
+| `stream_closed` | The subscription was closed at the host (an administrator's force-close); `detail` gives the reason |
+| `stream_misaddressed` | The marker does not fit the call: another handle than the one recorded at open, a tool or `action` the marker does not allow, an argument naming another subscription or watch, or an open without `subscribe` |
+
+**Waiting reads.** A read with `wait_ms` is a forwarded call like any other: with a host that lists
+`streaming` it rides the call's signed event stream (§15.10; heartbeats and progress, then the result).
+A home SHOULD keep the wait below the hop's deadline; a host MAY cap it and the number of waiting reads
+per sending participant, answering at once over its cap.
+
+**The cursor.** A home MAY wrap the host's cursor before giving it to its caller (SAJHA wraps it in its
+own signed envelope bound to its user and handle, and unwraps it before the forwarded read); the host
+only ever sees, and verifies, its own cursor.
+
 ## 16. Hops and loops
 
 - Feature `reexport` is listed, and applies, per net. A participant without it in a net exports
@@ -2127,6 +2195,7 @@ already and never emits `-32002` on the modern path):
 | `-32015` | Blocked | `instance`, `inbound`, `outbound`, `tool`, `user` | either | 200 |
 | `-32016` | Hop refused | `hop_limit`, `loop`, `hop_inconsistent`, `chain_limit` | host (home too, §16) | 200 |
 | `-32602` | Request state refused | `state_invalid` (the `requestState` of an answer to an input request is not this host's, has expired, or was issued for another tool, arguments, participant or user, §15.6) | host | 200 |
+| `-32602` | Subscription refused | `stream_unknown`, `stream_closed`, `stream_misaddressed` (a call that continues a stream names a subscription or watch the host does not hold for this net, participant and user, one that was closed, or one the call does not fit, §15.11) | host | 200 |
 | `-32017` | Version unsupported | `unsupported_version` | host | 400 |
 | `-32018` | Import refused | `import`, `contract_conflict` (the tool is quarantined, §10.7; `data` adds `conflict`) | home only; never sent between participants | — |
 | `-32019` | Instance unavailable | host: `draining`, `overloaded`, `rate_limited`; home: `unreachable`, `timeout`, `circuit_open`, `unavailable` (host `suspect`), `response_invalid`, `no_host` (no eligible host left after fallback, §15.8), `cancelled` (the home's caller cancelled the call, which is not tried elsewhere), and the stream refusals `event_invalid`, `event_order`, `stream_truncated`, `stream_limit`, `stream_idle` (§8.9, §15.10) | host (sent only before execution, §15.4) or home | host: 503, or 429 for `rate_limited`; home: — |
@@ -2161,6 +2230,7 @@ because other implementations may use the same range for other things:
 | `attempt` | on a home-side refusal of a call that made several attempts, the number of attempts made |
 | `hops`, `depth`, `limit` | on a home-side `-32016`, the hop count and depth the call would have had and the maximum it exceeded |
 | `conflict` | for `contract_conflict`: `{"tool", "offers": [{"instance", "contract_hash"}, ...]}`, every host offering the tool and its hash |
+| `detail` | the refusing side's own explanation, safe to show the caller (at most 300 characters kept by a home); SAJHA sets it on stream refusals (§15.11) |
 | `supported_versions` | for `-32017` |
 | `response_signature` | §8.9, when the error ends a stream |
 | `stream` | §8.9, the chain binding, when the error ends a stream |

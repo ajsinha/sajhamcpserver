@@ -15,12 +15,13 @@
     <h2 id="s-s">{{ _('Open subscriptions') }}</h2>
     <div class="sn-body table-responsive">
       <table class="sn-table">
-        <thead><tr><th scope="col">{{ _('Stream') }}</th><th scope="col">{{ _('Owner') }}</th><th scope="col">{{ _('Tool and topic') }}</th>
+        <thead><tr><th scope="col">{{ _('Stream') }}</th><th scope="col">{{ _('Owner') }}</th><th scope="col">{{ _('Origin') }}</th><th scope="col">{{ _('Tool and topic') }}</th>
           <th scope="col" class="opt">{{ _('Age / idle') }}</th><th scope="col">{{ _('Cursor') }}</th><th scope="col" class="opt">{{ _('Served') }}</th><th scope="col">{{ _('Actions') }}</th></tr></thead>
         <tbody>
         {% for s in view.subscriptions %}
           <tr><td><code class="sn-hash">{{ s.id }}</code><div class="sn-meta">{{ s.mode }}{% if s.source %} · {{ s.source }}{% endif %}</div></td>
             <td>{{ s.owner }}</td>
+            <td>{% if s.net %}<span class="st st-info">{{ _('SAJHA Net') }}</span><div class="sn-meta">{% trans peer=s.net.peer, net=s.net.net %}from {{ peer }} in {{ net }}{% endtrans %}{% if s.net.home_handle %} · <code>{{ s.net.home_handle }}</code>{% endif %}</div>{% else %}{{ _('this server') }}{% endif %}</td>
             <td><code>{{ s.tool }}</code><div class="sn-meta">{{ s.topic }}</div></td>
             <td class="opt">{% trans a=((view.now - s.created) // 1)|int, i=((view.now - s.last_read) // 1)|int %}{{ a }} s / {{ i }} s{% endtrans %}</td>
             <td>{% trans c=s.last_seq or 0, h=s.head, b=s.behind %}{{ c }} of {{ h }} ({{ b }} behind){% endtrans %}</td>
@@ -29,7 +30,29 @@
               <button class="btn btn-sm btn-outline-danger" type="button" data-st-action data-url="/api/streams/subscriptions/{{ s.id }}/close"
                 data-ask="{{ _('Reason the owner will see at their next read:') }}">{{ _('Force-close') }}</button>{% endif %}</td></tr>
         {% else %}
-          <tr><td colspan="7" class="sn-meta">{{ _('No open subscriptions.') }}</td></tr>
+          <tr><td colspan="8" class="sn-meta">{{ _('No open subscriptions.') }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+  {% if view.remote %}
+  <section class="sn-box" aria-labelledby="s-r">
+    <h2 id="s-r">{{ _('Streams held at other instances') }}</h2>
+    <div class="sn-body table-responsive">
+      <p class="sn-meta">{{ _('Remote handles: streams this server\'s users opened on another instance of a SAJHA Net. The events, the subscription and its cursor stay at that instance; this server keeps only the handle and forwards every read there.') }}</p>
+      <table class="sn-table">
+        <thead><tr><th scope="col">{{ _('Handle') }}</th><th scope="col">{{ _('Owner') }}</th><th scope="col">{{ _('Host') }}</th><th scope="col">{{ _('Tool') }}</th>
+          <th scope="col" class="opt">{{ _('Age / idle') }}</th><th scope="col" class="opt">{{ _('Reads') }}</th></tr></thead>
+        <tbody>
+        {% for r in view.remote %}
+          <tr><td><code class="sn-hash">{{ r.id }}</code><div class="sn-meta">{{ r.mode }}</div></td>
+            <td>{{ r.owner }}</td>
+            <td>{{ r.host }}<div class="sn-meta">{{ r.net }} · <code>{{ r.host_subscription }}</code></div></td>
+            <td><code>{{ r.qualified_name }}</code></td>
+            <td class="opt">{% trans a=((view.now - r.created) // 1)|int, i=((view.now - r.last_read) // 1)|int %}{{ a }} s / {{ i }} s{% endtrans %}</td>
+            <td class="opt">{{ r.reads }}</td></tr>
         {% endfor %}
         </tbody>
       </table>

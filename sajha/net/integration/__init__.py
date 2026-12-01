@@ -569,6 +569,10 @@ class SajhaNetService:
                         cat.maybe_sync()
                     except Exception as e:
                         logger.warning(f'SAJHA Net {rt.cfg.name}: proxy sync failed: {e}', exc_info=True)
+                    try:                                 # watches on other instances' streams (one worker)
+                        cat.streams.maybe_follow()
+                    except Exception as e:
+                        logger.warning(f'SAJHA Net {rt.cfg.name}: following stream watches failed: {e}')
                 if not rt.lease.held and not rt.lease.try_acquire():
                     continue
                 try:

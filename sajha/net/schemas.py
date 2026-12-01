@@ -164,7 +164,14 @@ TOOL_NET_META = {'type': 'object', 'required': ['net', 'instance', 'contract_has
     'llm_tool': {'type': 'boolean'}, 'latency_ms_p50': {'type': 'integer', 'minimum': 0},
     'health': {'enum': ['ok', 'degraded', 'down']}, 'per_user_results': {'type': 'boolean'},
     'contract_hash': _ref('contract_hash'), 'description_hash': {'type': 'string'}, 'origin': _ref('instance_name'),
-    'vendor': {'type': 'string', 'pattern': '^(?!.*__)(?!.*_$)[a-z][a-z0-9_]{0,23}$'}, 'external': {'type': 'boolean'}}}
+    'vendor': {'type': 'string', 'pattern': '^(?!.*__)(?!.*_$)[a-z][a-z0-9_]{0,23}$'}, 'external': {'type': 'boolean'},
+    # §15.11: the stream offer of a streaming tool (only to a peer that lists ``streams``)
+    'stream': {'type': 'object', 'required': ['modes'], 'properties': {
+        'modes': {'type': 'array', 'items': {'enum': ['state', 'digest', 'events']}},
+        'default_mode': {'enum': ['state', 'digest', 'events']},
+        'key_arguments': {'type': 'array', 'items': {'type': 'string'}},
+        'classified': {'enum': ['redact', 'digest_only']}, 'watches': {'type': 'boolean'},
+        'max_wait_ms': {'type': 'integer', 'minimum': 0}}}}}
 
 
 def _obj(required: List[str], props: Dict[str, Any], **extra) -> Dict[str, Any]:

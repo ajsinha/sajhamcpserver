@@ -198,11 +198,16 @@ def _own_tools(reg, external_upstreams=frozenset()) -> List[BaseMCPTool]:
             and not (isinstance(t, FederatedTool) and getattr(t, 'upstream_id', None) in external_upstreams)]
 
 
+def _is_streaming(tool) -> bool:
+    from sajha.net.integration.streams import is_streaming
+    return is_streaming(tool)
+
+
 def _is_stream_tool(tool) -> bool:
-    """A streaming tool or a shared ``sajha_stream_*`` tool (a config with a ``stream`` block). They are
-    never offered into a net: a stream's log, subscription and cursor secret live on the instance that
-    hosts it, and streams across a net are a separate design not yet built (docs/architecture/Streaming
-    Tools.md section 15; Roadmap L63)."""
+    """A streaming tool or a shared ``sajha_stream_*`` tool (a config with a ``stream`` block). They are left
+    out of the ordinary catalog: the shared tools are never exported, and a streaming tool is offered only
+    through its stream offer (``sajhanet.streams.serve``, an export rule with ``streams: true``, a peer that
+    lists ``streams``; docs/architecture/Streaming Tools.md §15, sajha/net/integration/streams.py)."""
     cfg = getattr(tool, 'config', None)
     return isinstance(cfg, dict) and isinstance(cfg.get('stream'), dict)
 
@@ -235,10 +240,11 @@ class NativeCatalog(CatalogSource):
     external servers it defines, published as ``<vendor>__<tool>`` (design §5.6)."""
     name = 'native'
 
-    def __init__(self, registry=None, allow_llm_tools: Any = True, external: Any = None):
+    def __init__(self, registry=None, allow_llm_tools: Any = True, external: Any = None, streams: Any = None):
         self._registry = registry
         self._allow_llm = allow_llm_tools          # bool, or a callable (sajhanet.allow_remote_llm_tools)
         self._external = external                  # ExternalServer list, or a callable returning one
+        self._streams = streams                    # callable: sajhanet.streams.serve (streaming tools offered)
 
     def external_servers(self) -> List[Any]:
         x = self._external() if callable(self._external) else self._external
@@ -301,6 +307,35 @@ class NativeCatalog(CatalogSource):
             dc = catalog_summary(tool)                     # residency: the classes of its arguments and results
             if dc:
                 extra['data_classes'] = dc
+            d['_net'] = {k: v for k, v in extra.items() if v not in ('', None)}
+            out.append(d)
+        if self._streams is not None and self._streams():
+            out.extend(self._stream_tools(reg))
+        return out
+
+    @staticmethod
+    def _stream_tools(reg) -> List[Dict[str, Any]]:
+        """Streaming tools with their stream offer (``_net.stream``), while ``sajhanet.streams.serve`` is on;
+        the catalog book offers each only per peer (sajha/net/integration/streams.py). Never the shared
+        ``sajha_stream_*`` tools."""
+        from sajha.net.integration.streams import event_marks, is_streaming, offer_base
+        from sajha.streams import gate
+        if not gate.is_on():
+            return []
+        with reg._tools_lock:
+            items = [t for t in reg.tools.values() if t.enabled and is_streaming(t) and not isinstance(t, NetProxyTool)]
+        out = []
+        for tool in items:
+            try:
+                d = tool.to_mcp_format()
+                extra: Dict[str, Any] = {'version': str(getattr(tool, 'version', '') or tool.config.get('version') or ''),
+                                         'stream': offer_base(tool)}
+                classes = sorted({c for cs in event_marks(tool).values() for c in cs})
+                if classes:
+                    extra['data_classes'] = {'results': classes}
+            except Exception as e:
+                logger.debug(f'SAJHA Net catalog: stream {getattr(tool, "name", "?")}: {e}')
+                continue
             d['_net'] = {k: v for k, v in extra.items() if v not in ('', None)}
             out.append(d)
         return out
@@ -413,6 +448,8 @@ class NetCatalogs:
         self._lock = threading.RLock()
         self._table_stamp: Any = None
         self.counters: Dict[Tuple[str, ...], int] = {}
+        from sajha.net.integration.streams import NetStreams
+        self.streams = NetStreams(self)            # streaming tools across the net (Streaming Tools.md §15)
 
     # ── wiring ─────────────────────────────────────────────────────
 
@@ -447,7 +484,8 @@ class NetCatalogs:
         s = self.settings
         book = CatalogBook(node, NativeCatalog(self._registry,
                                                allow_llm_tools=lambda: self.settings.allow_remote_llm_tools,
-                                               external=self.external_servers),
+                                               external=self.external_servers,
+                                               streams=lambda: self.streams.settings.serve),
                            rules=rules,
                            trust_of=lambda peer, net=net: self.trust_of(net, peer),
                            approvals=lambda peer, net=net: self.approvals(net, peer),
@@ -470,6 +508,7 @@ class NetCatalogs:
             register_home(net, node.name, self)
             if 'tasks' not in node.extra_features:
                 node.extra_features.append('tasks')
+        self.streams.attach(net, node, book)                # §6.2 ``streams``; the per-peer stream offer
         node.observers.append(lambda kind, data, net=net: self._on_event(net, kind, data))
         book.start()
         self.books[net] = book
@@ -479,7 +518,7 @@ class NetCatalogs:
                           own_identities=lambda: [f'{n}/{b.node.name}' for n, b in self.books.items()],
                           other=lambda msg, v, net=net: self._other(net, msg, v),
                           calls_per_minute=s.host_calls_per_minute, audit=self._audit,
-                          streaming=s.streaming).attach()
+                          streaming=s.streaming, streams=self.streams.hook(net)).attach()
         self.hosts[net] = host
         self._build_router()
         return book
@@ -664,14 +703,17 @@ class NetCatalogs:
         by_q = {r['qualified_name']: r for r in rows}
         desired: Dict[str, Tuple[Dict[str, Any], Dict[str, Any], bool]] = {}
         alias_of = {qs[0]: plain for plain, qs in aliases.items() if qs}
+        consume = self.streams.settings.consume
         for r in rows:
             if r['state'] not in LISTED_STATES:
                 continue
+            if not consume and isinstance(((r.get('entry') or {}).get('meta') or {}).get('stream'), dict):
+                continue                                      # sajhanet.streams.consume off: no remote streams
             meta = self._meta(r, alias=next((p for p, qs in aliases.items() if r['qualified_name'] in qs), None))
             desired[r['qualified_name']] = (r['entry']['definition'], meta, False)
         for plain, qs in aliases.items():
             first = by_q.get(qs[0])
-            if first is None:
+            if first is None or first['qualified_name'] not in desired:
                 continue
             meta = self._meta(first, alias=plain)
             meta['resolution'] = qs
@@ -759,6 +801,9 @@ class NetCatalogs:
 
     def call(self, name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
         from sajha.observability import tracing
+        proxy = self._proxies.get(name)
+        if proxy is not None and isinstance(proxy.meta.get('stream'), dict):
+            return self.streams.open_remote(name, arguments)     # a remote streaming tool (§15.11)
         user = _caller_user()
         if not user['authenticated'] and not self.settings.anonymous_may_call_remote and \
                 getattr(self.svc, 'authz', None) is None:
@@ -821,6 +866,8 @@ class NetCatalogs:
         ann = (proxy.config or {}).get('annotations') or {}
         if ann.get('readOnlyHint') is not True or ann.get('destructiveHint') is True:
             return None
+        if proxy.meta.get('stream') is not None:
+            return None                                      # a stream's results are never cached
         b = self.books.get(str(proxy.meta.get('net') or ''))
         if b is None:
             return None
@@ -991,6 +1038,8 @@ class NetCatalogs:
         rx = ctx.reexport
         local = ctx.local_tool or ctx.tool                 # §5.5: the call names the published name
         tool = reg.get_tool(local) if reg is not None and rx is None else None
+        if rx is None and (ctx.stream is not None or _is_streaming(tool)):
+            return self.streams.host_call(ctx, arguments, tool)     # a stream across the net (§15.11)
         if rx is None and (tool is None or isinstance(tool, NetProxyTool)):
             raise HostRefusal('export')
         return self.execute_tool(ctx, arguments, tool, local_name=local if rx is None else '')

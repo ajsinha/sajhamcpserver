@@ -602,8 +602,12 @@ reads. Nothing else crosses: no configuration, credentials or usage data.
 
 A server's catalog source is its own registry (`native`): its own tools, never federated tools unless
 they are external servers (section 5.6), and never proxies unless re-export is on (section 14).
-Streaming tools and the shared `sajha_stream_*` tools are never exported, whatever the rules say
-([Streaming Tools](Streaming%20Tools.md#until-it-is-built)).
+The shared `sajha_stream_*` tools are never exported, whatever the rules say. A **streaming tool** is
+exported only while `sajhanet.streams.serve` is on, by a rule with `streams: true` that names it exactly
+(a glob never exports one), and only to peers that list the feature `streams`; its catalog entry then
+carries a stream offer (modes, watches, the classified policy). With streams across the net off (the
+default) no streaming tool is offered at all. The design and every rule are in
+[Streaming Tools](Streaming%20Tools.md#15-streams-across-sajha-net) section 15.
 
 ### 7.2 How catalogs travel
 
@@ -858,6 +862,13 @@ The host's result is returned as it is.
   before: `tasks/get` polls it, and `tasks/cancel` closes the hop's stream, which cancels the tool at the
   host, but a home restart loses it and the hop's deadline bounds it (`sajha/net/integration/tasks.py`).
   `sajhanet.tasks.enabled` (default true, with `mcp.tasks.enabled`) turns host-side tasks off.
+- **Streams.** Calling the proxy of a remote streaming tool opens the stream at its host: the call
+  carries the home's new handle (`subscribe`), the host holds the subscription for the net, the home and
+  the user it resolved, and the home pins the handle to that host and wraps the host's cursor in its own
+  signed envelope. Every later read or close is a forwarded call of the shared stream tool to that host
+  by the qualified route, marked `continues` (never a fallback), and a waiting read rides that call's
+  signed event stream. Off by default (`sajhanet.streams.*`); 2026-07-28 hops only
+  ([Streaming Tools](Streaming%20Tools.md#15-streams-across-sajha-net) section 15; protocol §15.11).
 
 ### 9.1 Waterfall fallback
 
@@ -1355,6 +1366,10 @@ chain, never by calling peers on page load (`sajha/net/integration/console.py`, 
   Certificates, Sponsored servers, Snapshots, Net settings). The management pages link to each other in a row
   at their top.
 - **Tools page and Ask SAJHA**: section 8.3.
+- **Streams pages:** Streams > Subscriptions shows each subscription's origin (this server, or the
+  instance it was opened from, with the home's handle) and the remote handles this server's users hold
+  at other instances; Streams > Watches marks a watch armed through the net. An instance page shows a
+  stream badge on a remote streaming tool ([Streaming Tools](Streaming%20Tools.md#15-streams-across-sajha-net)).
 - **Problems** reach administrators as system notices (section 17.4), never as banners of SAJHA Net's
   own.
 
@@ -1442,6 +1457,9 @@ sajhanet:
     enabled: true                                      # lists streaming, progress, cancellation and mrtr
     idle_timeout_seconds: 30                           # also max_events, max_event_bytes, max_stream_bytes,
     heartbeat_seconds: 10                              #   progress_min_interval_ms
+  streams:                                             # streaming tools across the net (off by default)
+    serve: false                                       # host; consume: home; also modes, classified,
+    consume: false                                     #   limits.*, max_wait_ms, ttl.*, watches.*
 ```
 
 **Where keys live.** Only in a net entry: `name`, `instance_name`, `advertise_address`, `founder`,
@@ -1542,7 +1560,8 @@ host's audit records.
 `tests/net/test_net_three_instances.py` joins through a seed, exchanges catalogs, calls as a user, blocks,
 falls back when a host is down, quarantines and re-activates a conflict, and restarts), one file per area
 (names, signatures, membership, the CA, catalogs, routing, identity, keys, residency, re-export, vendors,
-planners, console, plug-ins) and the mixed conformance run; the agent's own tests are in
+planners, console, plug-ins, streams across the net in `test_net_streams_across.py`) and the mixed
+conformance run; the agent's own tests are in
 `sajhanet_agent/tests/`.
 
 ---

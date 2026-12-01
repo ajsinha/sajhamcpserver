@@ -88,6 +88,11 @@ for _c, _rs in ((RPC_AUTHORIZATION, ('export', 'access', 'policy', 'approval_req
 RPC_INVALID_PARAMS = -32602
 CODES['state_invalid'] = RPC_INVALID_PARAMS      # §15.6: as MCP refuses a requestState that does not match
 CODES['session_invalid'] = RPC_PEER              # §6.4: a 2025-11-25 session of another participant (or none)
+#: §15.11: a forwarded call of a shared stream tool names a subscription (or watch) the host does not hold for this
+#: net, sending participant and user, one that has ended, or one held for another handle or tool
+STREAM_SUB_REASONS = ('stream_unknown', 'stream_closed', 'stream_misaddressed')
+for _r in STREAM_SUB_REASONS:
+    CODES[_r] = RPC_INVALID_PARAMS
 
 SAFE_WORDS = {
     'export': 'the tool is not offered to you there', 'access': 'you do not have access to the tool there',
@@ -114,6 +119,10 @@ SAFE_WORDS = {
     'stream_idle': 'the server\'s streamed answer went silent',
     'cancelled': 'the call was cancelled',
     'state_invalid': 'the answer to the server\'s input request does not belong to this call or this user',
+    'stream_unknown': 'the stream is not open there (it may have expired); open it again',
+    'stream_closed': 'the stream was closed there; open it again',
+    'stream_misaddressed': 'the call does not belong to that stream',
+    'unsupported_version': 'the server does not serve this call on that protocol version',
 }
 
 PROGRESS = 'notifications/progress'
@@ -773,7 +782,8 @@ class Router:
              cancelled: Optional[Callable[[], bool]] = None, progress: bool = False,
              log_level: Optional[str] = None,
              input_responses: Optional[Dict[str, Any]] = None,
-             request_state: Optional[str] = None, task: bool = False) -> Dict[str, Any]:
+             request_state: Optional[str] = None, task: bool = False,
+             net_meta: Optional[Dict[str, Any]] = None, as_tool: Optional[str] = None) -> Dict[str, Any]:
         """Call ``name`` (qualified or plain) at its host(s); always returns a CallToolResult. ``hop_in``
         is the chain a call made while serving a forwarded call arrived on (hop count, visited list);
         ``depth`` the tools nested in one another so far on every instance passed (§16). ``relay``: the
@@ -791,7 +801,12 @@ class Router:
         Tasks (§15.6): with ``task``, a host that lists ``tasks`` gets the call task-augmented and answers at once
         with its task (a result with ``resultType: "task"``, the host's ``taskId``); the caller follows it with
         :meth:`task_request`. A host that does not list ``tasks`` runs the call as usual (the caller's own task
-        wraps it)."""
+        wraps it).
+
+        Streams across a net (§15.11): ``net_meta`` is merged into the call's ``_meta["io.sajha/net"]`` (a
+        ``subscribe`` or ``continues`` marker) and ``as_tool`` names the host tool actually called (a shared
+        stream tool), while resolution, import rules and blocks apply to ``name``, the streaming tool. Such a
+        call goes on 2026-07-28 hops only."""
         res = self.resolve(name, user)
         tp = traceparent if trace_of(traceparent) else new_traceparent()
         trace_id = trace_of(tp)
@@ -819,7 +834,8 @@ class Router:
             if i > 1 and self.clock() >= deadline:
                 break
             stream = {'on_event': on_event, 'cancelled': cancelled, 'progress': progress, 'log_level': log_level,
-                      'input_responses': input_responses, 'request_state': request_state, 'task': task}
+                      'input_responses': input_responses, 'request_state': request_state, 'task': task,
+                      'net_meta': net_meta, 'as_tool': as_tool}
             outcome = self._attempt(c, arguments, user, tp, trace_id, i, deadline, hop_in, depth, relay, stream)
             outcome['attempt'] = i
             st = outcome.get('stream') or {}
@@ -979,6 +995,9 @@ class Router:
             self._ids += 1
             rid = self._ids
         meta = {'home': node.name, 'qualified_name': c.qualified_name}
+        for k, v in (stream.get('net_meta') or {}).items():
+            meta.setdefault(k, v)                            # §15.11: subscribe / continues
+        host_tool = str(stream.get('as_tool') or c.host_tool)
         if attempt > 1:
             meta['attempt'] = attempt
         if depth:
@@ -990,6 +1009,8 @@ class Router:
         # §6.4: 2026-07-28 unless the host refused it; then 2025-11-25, on a session of (net, this home, host),
         # without streaming, input requests or tasks (they are defined on 2026-07-28 hops only)
         legacy = (c.net, c.host) in self._legacy_hosts
+        if legacy and stream.get('net_meta'):
+            return home('unsupported_version')          # streams across a net: 2026-07-28 hops only (§15.11)
         sid = None
         if legacy:
             sid = self._legacy_session(c, m, url, deadline)
@@ -1012,7 +1033,7 @@ class Router:
             if stream.get('log_level'):
                 pmeta[LOG_LEVEL_KEY] = str(stream['log_level'])
         body = {'jsonrpc': '2.0', 'id': rid, 'method': 'tools/call',
-                'params': {'name': c.host_tool, 'arguments': arguments, '_meta': pmeta}}
+                'params': {'name': host_tool, 'arguments': arguments, '_meta': pmeta}}
         if isinstance(input_responses, dict) and input_responses:
             body['params']['inputResponses'] = input_responses
         if isinstance(stream.get('request_state'), str):
@@ -1020,7 +1041,7 @@ class Router:
         raw = json.dumps(body, separators=(',', ':'), ensure_ascii=False).encode('utf-8')
         headers = {'content-type': 'application/json', 'accept': 'application/json, text/event-stream',
                    'mcp-protocol-version': LEGACY if legacy else MODERN, 'mcp-method': 'tools/call',
-                   'mcp-name': c.host_tool,
+                   'mcp-name': host_tool,
                    'sajha-net-hop': str(hop), 'sajha-net-visited': sfv.ser_list([(v, {}) for v in visited]),
                    'traceparent': my_tp}
         if sid:
@@ -1241,6 +1262,8 @@ class Router:
             br.success()
         clean = {k: data[k] for k in ('reason', 'side', 'net', 'instance', 'tool', 'trace_id', 'executed', 'retryable',
                                       'conflict', 'refused_by') if k in data}
+        if isinstance(data.get('detail'), str) and data['detail'].strip():
+            clean['detail'] = data['detail'][:300]          # the host's own words to the caller (a stream refusal)
         if events and 'executed' in clean:
             clean['executed'] = executed
         out.update(outcome=reason, executed=executed, refusal=clean)
@@ -1404,6 +1427,8 @@ class CallContext:
     mrtr_state: Dict[str, Any] = field(default_factory=dict)
     mrtr_round: int = 0
     state_verified: bool = False
+    era: str = MODERN              # the MCP era of the forwarded request (§6.4)
+    stream: Optional[Dict[str, Any]] = None     # §15.11: the subscribe or continues marker, as the host admitted it
 
     def tool_context(self, **kw):
         """The :class:`~sajha.core.mcp_tool_context.ModernToolContext` the host runs the tool under."""
@@ -1427,8 +1452,10 @@ class HostServer:
                  other: Optional[Callable[[Dict[str, Any], Any], Dict[str, Any]]] = None,
                  calls_per_minute: int = 600, audit: Optional[Callable[[str, Dict[str, Any]], None]] = None,
                  streaming: Optional[StreamSettings] = None, tasks: Optional['HostTasks'] = None,
-                 eras: Tuple[str, ...] = (MODERN, LEGACY), session_ttl: float = 3600.0, shared_limits: bool = False):
+                 eras: Tuple[str, ...] = (MODERN, LEGACY), session_ttl: float = 3600.0, shared_limits: bool = False,
+                 streams: Optional[Any] = None):
         self.book = book
+        self.streams = streams        # §15.11: admits calls that open or continue a stream (net/integration/streams.py)
         self.shared_limits = bool(shared_limits)        # inbound rate limits counted across workers (design §15)
         self.tasks = tasks
         self.eras = tuple(eras) or (MODERN,)           # the MCP eras served on forwarded requests (§6.4)
@@ -1568,25 +1595,40 @@ class HostServer:
         if isinstance(admitted, PeerResponse):
             return admitted
         user, hop, visited, depth = admitted
+        # §15.11: a call that opens a stream carries ``subscribe``; a call of a shared stream tool carries
+        # ``continues``, naming the subscription (or watch) it continues, and steps 8 and 9 then apply to the
+        # streaming tool that subscription belongs to (the shared tools are never exported)
+        marker = None
+        rules_tool = tool
+        if isinstance(nmeta, dict) and ('continues' in nmeta or 'subscribe' in nmeta):
+            if self.streams is None or rx is not None:
+                return no('stream_unknown')
+            try:
+                marker = self.streams.admit(v.sender, user, tool, nmeta, arguments, era)
+            except HostRefusal as e:
+                return no(e.reason, executed=False, **(getattr(e, 'extra', None) or {}))
+            rules_tool = str(marker.get('published') or tool)
         # 8: block on the tool (under its published or its local name, §5.5)
-        tool_names = self.book.tool_names(tool) if rx is None and hasattr(self.book, 'tool_names') else [tool]
-        local_tool = tool_names[-1]
-        ok, _ = self._allowed('block_tool', {'net': net, 'peer': v.sender, 'tool': tool, 'tool_names': tool_names})
+        tool_names = self.book.tool_names(rules_tool) if rx is None and hasattr(self.book, 'tool_names') \
+            else [tool]
+        local_tool = tool_names[-1] if rules_tool == tool else tool
+        ok, _ = self._allowed('block_tool', {'net': net, 'peer': v.sender, 'tool': rules_tool,
+                                             'tool_names': tool_names})
         if not ok:
             return no('tool')
         # 9: export rules for this peer and user, and the one name, one contract quarantine
         exported = {t['name'] for t in self.book.exports(v.sender)}
-        if tool not in exported:
+        if rules_tool not in exported:
             return no('export')
         if rx is not None:                               # re-export rules, not export rules (§16)
             ok, _ = self._allowed('reexport', {'net': net, 'peer': v.sender, 'tool': tool, 'user': user,
                                                'origin': rx_origin or None, 'source': rx.get('_source')})
         else:
-            ok, _ = self._allowed('export', {'net': net, 'peer': v.sender, 'tool': tool, 'user': user,
+            ok, _ = self._allowed('export', {'net': net, 'peer': v.sender, 'tool': rules_tool, 'user': user,
                                              'tool_names': tool_names})
         if not ok:
             return no('export')
-        q = self.book.is_quarantined(tool)
+        q = self.book.is_quarantined(rules_tool)
         if q:
             return no('contract_conflict', conflict={'tool': q.get('tool'), 'offers': q.get('offers') or []})
         # §15.6: the answer to this host's input request carries its requestState, bound to this net, the
@@ -1616,11 +1658,12 @@ class HostServer:
                           key_id=str((user or {}).get('key_id') or ''), depth=depth,
                           relay={'Sajha-Net-User-Assertion': h['sajha-net-user-assertion']}
                           if h.get('sajha-net-user-assertion') else {}, reexport=rx, local_tool=local_tool,
-                          input_responses=responses, mrtr_state=mstate, mrtr_round=mround, state_verified=verified)
+                          input_responses=responses, mrtr_state=mstate, mrtr_round=mround, state_verified=verified,
+                          era=era, stream=marker)
         # §15.6 tasks: a task-augmented call (the home declares the tasks extension and sets
         # _meta["io.sajha/net"].task = 1) runs steps 10-13 in a task held here, for the resolved user; the
         # answer is the task, at once, so neither the hop's deadline nor a restart of the home bounds the work
-        if self.tasks is not None and wants_task(pmeta, nmeta):
+        if self.tasks is not None and wants_task(pmeta, nmeta) and marker is None:
             try:
                 created = self.tasks.create(mrtr_user(net, v.sender, user), ctx, arguments)
             except OverflowError:

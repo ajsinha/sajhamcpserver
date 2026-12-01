@@ -142,6 +142,9 @@ class SharedStreamTool(BaseMCPTool):
         if self.role in ('list_sources', 'describe') and not gate.is_on():
             st = gate.status()
             return {'available': False, 'reason': st['reason'], 'state': st['state']}
+        remote = _remote(self.role, args)               # a stream held at another instance of a SAJHA Net
+        if remote is not None:
+            return remote
         from sajha.streams.service import get_service
         svc = get_service()
         if self.role == 'read':
@@ -149,15 +152,54 @@ class SharedStreamTool(BaseMCPTool):
         if self.role == 'close':
             return svc.close(args)
         if self.role == 'list':
-            return svc.list_mine()
+            out = svc.list_mine()
+            more = _remote_list('subscriptions')
+            if more:
+                out = dict(out, subscriptions=out['subscriptions'] + more, count=out['count'] + len(more))
+            return out
         if self.role == 'watch':
             from sajha.streams.watches import get_watch_service
-            return get_watch_service().tool_call(args)
+            out = get_watch_service().tool_call(args)
+            if (args.get('action') or 'create') == 'list':
+                more = _remote_list('watches')
+                if more:
+                    out = dict(out, watches=list(out.get('watches') or []) + more)
+            return out
         if self.role == 'sql':
             return svc.sql(args)
         if self.role == 'list_sources':
             return list_sources(svc)
         return describe(svc, args.get('tool'))
+
+
+def _net_streams():
+    """SAJHA Net's streams across a net (sajha/net/integration/streams.py), when it is installed."""
+    try:
+        from sajha.net.integration import streams
+        return streams
+    except Exception:
+        return None
+
+
+def _remote(role: str, args: Dict[str, Any]) -> Any:
+    """The answer for a remote handle (``sn_``), a remote watch (``wn_``) or a watch on another instance's
+    streaming tool; None for a local call."""
+    sid, wid = args.get('stream_id'), args.get('watch_id')
+    if not ((isinstance(sid, str) and sid.startswith('sn_')) or (isinstance(wid, str) and wid.startswith('wn_'))
+            or (role == 'watch' and (args.get('action') or 'create') == 'create')):
+        return None
+    ns = _net_streams()
+    return ns.dispatch(role, args) if ns is not None else None
+
+
+def _remote_list(what: str) -> List[Dict[str, Any]]:
+    ns = _net_streams()
+    if ns is None:
+        return []
+    try:
+        return ns.remote_subscriptions() if what == 'subscriptions' else ns.remote_watches()
+    except Exception:
+        return []
 
 
 def _callable(tool) -> bool:
