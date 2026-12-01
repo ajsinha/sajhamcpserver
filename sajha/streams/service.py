@@ -442,17 +442,15 @@ class StreamService:
         max_event = min(int((block.get('read') or {}).get('max_event_bytes') or 10 ** 9),
                         settings.get('limits.max_event_bytes'))
         key_field = block.get('key_field')
-        events, seqs = [], []
-        for item in items:
-            data = item.get('data')
-            data = self._mask(block, data)
-            ev = {'id': item.get('id'), 'time': item.get('time'), 'ingest': _now(), 'data': _clip(data, max_event)}
-            seq = self.store.log_append(K.log(topic.name), ev, max_len=ret['max_events'],
-                                        max_age=ret['max_age_seconds'], ttl=ttl)
+        events = [{'id': item.get('id'), 'time': item.get('time'), 'ingest': _now(),
+                   'data': _clip(self._mask(block, item.get('data')), max_event)} for item in items]
+        # one round trip for the whole batch on redis (log_append_many)
+        seqs = self.store.log_append_many(K.log(topic.name), events, max_len=ret['max_events'],
+                                          max_age=ret['max_age_seconds'], ttl=ttl)
+        state_on = bool(key_field) and settings.get('modes.state')
+        for ev, seq in zip(events, seqs):
             ev['seq'] = seq
-            seqs.append(seq)
-            events.append(ev)
-            if key_field and settings.get('modes.state'):
+            if state_on:
                 self._state_put(topic, key_field, ev)
         self.store.set(K.topic(topic.name), dict(topic.record(), last_used=self._last_used(topic.name),
                                                  last_event=_now()), ttl=ttl)
@@ -498,7 +496,10 @@ class StreamService:
             return
         h = _digest8(key)
         sk = K.sv(topic.name, h)
-        if self.store.get(sk) is None and self._state_keys(topic.name) >= settings.get('limits.max_state_keys'):
+        cap = settings.get('limits.max_state_keys')
+        # the existence check (a round trip) only matters near the key cap
+        if self._state_keys(topic.name) >= 0.9 * cap and self.store.get(sk) is None \
+                and self._state_keys(topic.name) >= cap:
             return
         self.store.set(sk, {'key': key, 'seq': ev['seq'], 'ingest': ev['ingest'], 'time': ev.get('time'),
                             'data': ev['data']}, ttl=settings.get('ttl.state_key_seconds'))
@@ -646,6 +647,7 @@ class StreamService:
 
     @staticmethod
     def _cap(ob: Dict[str, Any], args: Dict[str, Any]) -> Dict[str, Any]:
+        args = _model_defaults(args)
         most = ob.get('max_events_per_read')
         if not most:
             return args
@@ -756,6 +758,25 @@ class StreamService:
             self.store.delete(K.sub(sub['id']))
         self._audit('stream.close', actor or cur.get('owner'), cur, 'success', reason=reason, totals=totals)
         return totals
+
+    def sql(self, arguments: Dict[str, Any]) -> Dict[str, Any]:
+        """``sajha_stream_sql``: one read-only SELECT over a subscription's window (sajha/streams/sql.py)."""
+        self.refuse_net()
+        if not settings.get('sql.enabled'):
+            raise StreamError('SQL over a stream is switched off (streams.sql.enabled)')
+        sub = self._get_sub(arguments.get('stream_id'))
+        if sub.get('closed'):
+            raise StreamError(f'this stream was closed: {sub["closed"]}')
+        tool = self._tool(sub['tool'])
+        if tool is None:
+            raise StreamError(f'{sub["tool"]} is no longer available')
+        why = self._check_access(tool, tool.config.get('stream') or {})
+        if why:
+            raise StreamError(why)
+        from sajha.streams import sql as stream_sql
+        out = stream_sql.run(self, sub, arguments.get('sql'), arguments.get('max_rows'))
+        M.READS.inc((sub.get('tool'), 'sql', out.get('stop_reason') or ''))
+        return out
 
     def list_mine(self) -> Dict[str, Any]:
         self.refuse_net()
@@ -1214,6 +1235,35 @@ class StreamService:
                                                        **details))
         except Exception as e:
             logger.debug(f'stream audit: {e}')
+
+
+#: sources whose caller is a model (Ask SAJHA and its planners, the OpenAI-compatible endpoint)
+MODEL_SOURCES = ('ask', 'openai_api')
+MODEL_MAX_EVENTS = 50
+MODEL_MAX_ROWS = 50
+MODEL_MAX_WAIT_MS = 5000
+
+
+def _model_defaults(args: Dict[str, Any]) -> Dict[str, Any]:
+    """When a model is the caller, results are sized for its context: at most MODEL_MAX_EVENTS events or
+    MODEL_MAX_ROWS rows, bytes within Ask SAJHA's ``ai.ask.max_result_chars``, and waits of at most
+    MODEL_MAX_WAIT_MS (a model's run has a time budget; it should arm a watch for anything longer)."""
+    if _policy_source() not in MODEL_SOURCES:
+        return args
+    out = dict(args)
+    out['max_events'] = min(int(out.get('max_events') or MODEL_MAX_EVENTS), MODEL_MAX_EVENTS)
+    out['max_rows'] = min(int(out.get('max_rows') or MODEL_MAX_ROWS), MODEL_MAX_ROWS)
+    if out.get('wait_ms'):
+        out['wait_ms'] = min(int(out['wait_ms']), MODEL_MAX_WAIT_MS)
+    chars = 4000
+    try:
+        from sajha.ai.intelligence import get_intelligence
+        svc = get_intelligence()
+        chars = int(getattr(getattr(svc, 'settings', None), 'max_result_chars', 0) or chars)
+    except Exception:
+        pass
+    out['max_bytes'] = min(int(out.get('max_bytes') or chars), max(1024, chars))
+    return out
 
 
 def _sortable(v: Any):

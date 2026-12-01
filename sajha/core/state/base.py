@@ -201,6 +201,11 @@ class StateStore(ABC):
         seconds; (re)set the log's expiry to ``ttl``. Returns the event's sequence number."""
         raise NotImplementedError(f"state backend {self.backend!r} has no ordered log")
 
+    def log_append_many(self, key: str, events: list, max_len: int, max_age: Optional[float] = None,
+                        ttl: Optional[float] = None) -> list:
+        """Append several events in order; their sequence numbers. Backends may do it in one round trip."""
+        return [self.log_append(key, e, max_len, max_age, ttl) for e in events]
+
     def log_read(self, key: str, after_seq: int, limit: int, max_age: Optional[float] = None) -> list:
         """Up to ``limit`` retained events with a sequence number above ``after_seq``, oldest
         first, as ``(seq, appended_at, event)`` tuples; events older than ``max_age`` seconds

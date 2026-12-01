@@ -523,6 +523,28 @@ SAJHA_BENCH_PG_URL=postgresql://user:password@host:5432/postgres \
     --duration 20 --warmup 3 --out /tmp/sajha-bench                                    # standard
 ```
 
+### Streaming tools
+
+`tools/bench/bench_streams.py` measures the stream service in process, on `memory` and on a Redis
+server (`--redis`, default `redis://127.0.0.1:6379/14`; skipped when none answers): events appended
+through `StreamService.emit` per second (clip, log, state view, wake-up, watch evaluation) one at a time
+and in batches of 100; `sajha_stream_read` latency in each mode with 8 subscribers on one topic; and the
+time from an append to a waiting read returning. One run (8.20.0; 24 cores, load average about 11,
+5000 events of 500 keys, Redis 8.2 in a local container):
+
+| Backend | Ingest, one at a time | Ingest, batches of 100 | Read events p50 / p95 | Read state p50 / p95 | Read digest p50 / p95 | Wake-up p50 / p95 |
+|---|---|---|---|---|---|---|
+| `memory` | 13,600 events/s | 26,500 events/s | 8.8 / 9.7 ms | 3.7 / 6.9 ms | 83 / 120 ms | 1.2 / 2.1 ms |
+| `redis` | 1,000 events/s | 2,000 events/s | 11.8 / 20.2 ms | 10.2 / 16.2 ms | 158 / 239 ms | 5.4 / 7.8 ms |
+
+A digest reads every retained event since the cursor (here, up to 5000), so it costs more than a
+page of events; the state view's cost grows with the number of keys. The design target, ones to tens
+of events a second per topic, is met with a wide margin.
+
+```bash
+.venv/bin/python tools/bench/bench_streams.py --events 5000 --readers 8 --json /tmp/sajha-stream-bench.json
+```
+
 ### Federation
 
 `tools/bench/bench_federation.py` starts the example upstream (`sajha/examples/federation/units_server.py`)

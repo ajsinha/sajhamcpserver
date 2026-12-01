@@ -101,7 +101,7 @@ docs/architecture/   architecture and one design/as-built guide per subsystem (c
 docs/studio/         MCP Studio guide + one guide per creator
 docs/tools/<category>/  one "<Provider> Tool Reference Guide.md" per provider; prompts/
 docs/tutorials/      TUTORIAL_NN_<slug>.md, numbered in reading order
-docs/clients/        Client SDK Guide, Command Line
+docs/clients/        Client SDK Guide, Command Line, Python MCP Clients
 docs/security/       Security Model
 docs/archive/        point-in-time reports, not maintained
 docs/publications/   the slide deck (built by tools/deck/)

@@ -1047,7 +1047,7 @@ configuration ceiling). Streams need `state.backend` `memory` (one worker) or `r
 | `streams.sources.poll.enabled` | `true` | switch (off at runtime) | The `poll` source kind (any request/response tool, polled). |
 | `streams.sources.kafka.enabled` | `false` | switch (off at runtime) | The `kafka` source kind (Kafka connections in Data Connectors; needs `confluent-kafka`). |
 | `streams.sources.pulsar.enabled` | `false` | switch (off at runtime) | Reserved for the Pulsar kind (planned). |
-| `streams.sources.federated.enabled` | `false` | switch (off at runtime) | Reserved for the proxied-resource kind (planned). |
+| `streams.sources.federated.enabled` | `false` | switch (off at runtime) | The `federated` source kind (a proxied MCP server's resource; needs `federation.enabled`). |
 | `streams.sources.poll.min_interval_seconds` | `5` | min (raise at runtime) | The shortest interval a poll source may use, whatever its config says. |
 | `streams.sources.lease_ttl_seconds` | `30` | restart | Source lease TTL: another worker takes a topic's source over within this long after its holder stops. |
 | `streams.sources.linger_seconds` | `60` | live | A source keeps running this long after its topic was last used. |
@@ -1063,9 +1063,9 @@ configuration ceiling). Streams need `state.backend` `memory` (one worker) or `r
 | `streams.watches.max_ttl_seconds` | `86400` | max (lower at runtime) | The longest a watch lives. |
 | `streams.watches.min_cooldown_seconds` | `60` | min (raise at runtime) | The least cooldown a watch that fires more than once must set. |
 | `streams.watches.fire_history` | `50` | live | Fires kept per watch. |
-| `streams.sql.enabled` | `false` | switch (off at runtime) | Reserved for SQL over a window (planned). |
-| `streams.sql.max_rows` | `200` | max (lower at runtime) | Reserved (planned). |
-| `streams.sql.timeout_seconds` | `10` | max (lower at runtime) | Reserved (planned). |
+| `streams.sql.enabled` | `false` | switch (off at runtime) | `sajha_stream_sql`: one read-only SELECT over a stream's retained window and state view. |
+| `streams.sql.max_rows` | `200` | max (lower at runtime) | The most rows a stream SQL query returns. |
+| `streams.sql.timeout_seconds` | `10` | max (lower at runtime) | A stream SQL query running longer is interrupted. |
 | `streams.hints.enabled` | `true` | switch (off at runtime) | Publish stream hints (`notifications/resources/updated` for `sajha://streams/...`). |
 | `streams.hints.min_interval_ms` | `1000` | min (raise at runtime) | At most one hint per topic in this interval. |
 | `streams.topics.default_enabled` | `false` | live | A topic without a record serves; off (the default): an administrator enables each topic on the Topics page. |

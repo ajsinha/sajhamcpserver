@@ -2,6 +2,48 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
+## v8.20.0 (November 2026) — streaming tools: SQL, the federated source, SDK and CLI, the envelope
+
+### Added
+
+- **SQL over a stream's window** (`sajha_stream_sql`, off by default: `streams.sql.enabled`): one read-only
+  SELECT over the caller's own subscription, its retained events as `events` and its state view as
+  `state` (a column per top-level field), in a fresh in-memory DuckDB with external access off, behind the
+  Data Connectors statement guard, with a row cap, the result byte cap and a time limit.
+- **The `federated` source** (`streams.sources.federated.enabled`): a proxied MCP server's resource as a
+  stream, subscribed at the upstream and read on every update (and on an interval), appending an event
+  when its content changes.
+- **Streams in the Python client** (`sajhaclient.streams`): `open_stream` returns a `Stream` that keeps the
+  cursor, iterates events across waits, reports gaps, reads the state view and digests, and closes;
+  `stream_sources`, `describe_stream`, `watch`, `watch_status`; the same blocking on `SajhaMCPSyncClient`.
+- **`sajha streams`** in the CLI: `sources`, `describe`, `open` (`--follow` prints events as JSON lines),
+  `watch`, `watches`.
+- **Model-sized results**: when the caller is a model (Ask SAJHA, the OpenAI-compatible endpoint) a stream
+  result holds at most 50 events or rows within `ai.ask.max_result_chars`, and a read waits at most 5 s.
+- **The measured envelope** (`tools/bench/bench_streams.py`; Scaling and State §9): ingest, read latency per
+  mode and wake-up time on `memory` and `redis`.
+
+### Documentation
+
+- **[Python MCP Clients](docs/clients/Python%20MCP%20Clients.md)**, with a help card: connecting the
+  official MCP Python SDK 1.x and 2.x, FastMCP and SAJHA's own `sajhaclient` to SAJHA, side by side, with
+  runnable examples (`clientsdk/examples/mcp_v1_client_example.py`, `mcp_v2_client_example.py`,
+  `fastmcp_client_example.py`, `sajhaclient_example.py`),
+  each verified against a live server: `mcp` 1.30.0 over Streamable HTTP and HTTP+SSE, `mcp` 2.3.0 on both
+  protocol eras and over stdio, `fastmcp` 4.2.6, `sajhaclient` (async, blocking, REST).
+
+- **The plan for stream brokers and message formats** (Streaming Tools §16; Roadmap L65 to L67): the
+  brokers beyond Kafka (Pulsar, RabbitMQ, NATS JetStream, Redis Streams, Kinesis, ActiveMQ, MQTT, Event
+  Hubs, Pub/Sub, inbound webhooks) each with its non-destructive read, the formats (Protobuf, headers,
+  CloudEvents, other registries, MessagePack, CBOR, CSV, XML), the shared foundations, a three-batch
+  order and the owner's decisions; to be built as one batch.
+
+### Changed
+
+- On `redis`, a batch of stream events is appended in one pipelined round trip (`log_append_many`), and the
+  state view skips its existence check unless a topic is near its key cap: ingest about 1.5 to 2 times
+  faster.
+
 ## v8.19.0 (November 2026) — performance: response time, idle CPU, start-up and threads
 
 From a measured review of start-up, memory and the per-call path. On one worker, in process, against

@@ -570,6 +570,10 @@ CATALOG: List[dict] = [
         'topics': [
             _g('Client SDK Guide', 'Client SDK Guide.md', 'bi-plug',
                'SajhaMCPClient on the official SDK; the REST and A2A clients.'),
+            _g('Python MCP Clients', 'Python MCP Clients.md', 'bi-boxes',
+               'The official MCP Python SDK (1.x and 2.x), FastMCP and SAJHA\'s own sajhaclient side by side: '
+               'runnable examples for Streamable HTTP, HTTP+SSE and stdio on both protocol eras, errors, '
+               'pagination, streams.'),
             _g('Command Line', 'Command Line.md', 'bi-terminal',
                'The sajha CLI (tools, prompts, ask, Studio, federation, SAJHA Net, workflows, the database '
                'helper) and MCP over stdio for Claude Desktop, Claude Code and IDEs.'),

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: SAJHA MCP Server console VERSION\n"
 "Report-Msgid-Bugs-To: ajsinha@gmail.com\n"
-"POT-Creation-Date: 2026-11-30 16:45-0500\n"
+"POT-Creation-Date: 2026-11-30 18:53-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -17500,6 +17500,19 @@ msgstr ""
 #. help catalog: connect
 #: sajha/web/help_catalog.py
 msgid "SajhaMCPClient on the official SDK; the REST and A2A clients."
+msgstr ""
+
+#. help catalog: connect
+#: sajha/web/help_catalog.py
+msgid "Python MCP Clients"
+msgstr ""
+
+#. help catalog: connect
+#: sajha/web/help_catalog.py
+msgid ""
+"The official MCP Python SDK (1.x and 2.x), FastMCP and SAJHA's own sajhaclient side by side: "
+"runnable examples for Streamable HTTP, HTTP+SSE and stdio on both protocol eras, errors, "
+"pagination, streams."
 msgstr ""
 
 #. help catalog: connect

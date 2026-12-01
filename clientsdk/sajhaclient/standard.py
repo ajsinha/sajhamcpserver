@@ -308,6 +308,37 @@ class SajhaMCPClient:
     async def list_prompts(self, cursor: Optional[str] = None, **kwargs):
         return await self._call(self.sdk.list_prompts, cursor=cursor, **kwargs)
 
+    # -- streaming tools (sajhaclient/streams.py; docs/architecture/Streaming Tools.md) ---------
+
+    async def open_stream(self, tool: str, arguments: Optional[Dict[str, Any]] = None,
+                          on_gap: str = "report", **options: Any):
+        """Open a stream by calling a streaming tool -> :class:`~sajhaclient.streams.Stream` (its first
+        result in ``.first``). ``options``: ``mode``, ``start``, ``max_events``, ``filter``, ``fields``..."""
+        from sajhaclient.streams import Stream, result_data
+        opened = result_data(await self.call_tool(tool, dict(arguments or {}, **options)))
+        return Stream(self, opened, on_gap)
+
+    async def stream_sources(self) -> List[Dict[str, Any]]:
+        """The streaming tools this caller may open (``sajha_stream_list_sources``)."""
+        from sajhaclient.streams import result_data
+        return result_data(await self.call_tool("sajha_stream_list_sources", {})).get("sources") or []
+
+    async def describe_stream(self, tool: str) -> Dict[str, Any]:
+        from sajhaclient.streams import result_data
+        return result_data(await self.call_tool("sajha_stream_describe", {"tool": tool}))
+
+    async def watch(self, tool: str, condition: Dict[str, Any], arguments: Optional[Dict[str, Any]] = None,
+                    **options: Any) -> Dict[str, Any]:
+        """Arm a watch (``sajha_stream_watch``): ``condition`` like ``{"on": "event", "match": {...}}``;
+        ``options``: ``max_fires``, ``cooldown_seconds``, ``ttl_seconds``, ``workflow``, ``label``."""
+        from sajhaclient.streams import result_data
+        args = dict(options, tool=tool, condition=condition, arguments=arguments or {})
+        return result_data(await self.call_tool("sajha_stream_watch", args))
+
+    async def watch_status(self, watch_id: str) -> Dict[str, Any]:
+        from sajhaclient.streams import result_data
+        return result_data(await self.call_tool("sajha_stream_watch", {"action": "get", "watch_id": watch_id}))
+
     async def list_all_prompts(self) -> List[Any]:
         return await self._collect(self.list_prompts, "prompts")
 
@@ -416,6 +447,7 @@ class SajhaMCPSyncClient:
         "list_prompts", "list_all_prompts", "get_prompt",
         "list_resources", "list_all_resources", "list_resource_templates", "read_resource",
         "complete", "health", "tool_schema", "tool_metrics", "tools_usage",
+        "stream_sources", "describe_stream", "watch", "watch_status",
     )
 
     def __init__(self, base_url: Optional[str] = None, **kwargs: Any):
@@ -461,6 +493,18 @@ class SajhaMCPSyncClient:
 
     def __exit__(self, *exc) -> None:
         self.close()
+
+    def _run(self, coro_fn, *args, **kwargs):
+        if self._portal is None:
+            raise RuntimeError("SajhaMCPSyncClient is not connected; use 'with' or call connect()")
+        return self._portal.call(lambda: coro_fn(*args, **kwargs))
+
+    def open_stream(self, tool: str, arguments: Optional[Dict[str, Any]] = None, on_gap: str = "report",
+                    **options: Any):
+        """Blocking :meth:`SajhaMCPClient.open_stream` -> :class:`~sajhaclient.streams.SyncStream`."""
+        from sajhaclient.streams import SyncStream, result_data
+        opened = result_data(self._run(self._async.call_tool, tool, dict(arguments or {}, **options)))
+        return SyncStream(self, opened, on_gap)
 
     def __getattr__(self, name: str):
         if name.startswith("_"):

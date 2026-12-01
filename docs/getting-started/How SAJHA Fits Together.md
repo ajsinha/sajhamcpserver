@@ -139,6 +139,7 @@ workers ([Scaling and State](../architecture/Scaling%20and%20State.md)).
 | Governing tool calls; audit | Policy rules on every call (`config/policies/`, `policy.*`): deny, approval, argument constraints, rate limits, quotas, PII redaction, injection screening; the hash-chained, signed audit, `python -m sajha.audit verify`, SIEM export (`audit.*`); signed, chained snapshots of users, keys and tools (`snapshots.*`, `python -m sajha.snapshots`) | [Policy and Audit](../architecture/Policy%20and%20Audit.md) |
 | The web console | Pages, navigation, themes, the "About this page" panels, phones and tablets (`scripts/check_mobile.py`), the translation framework (English only) | [Architecture §10](../architecture/Architecture.md) |
 | Calling SAJHA from Python | `SajhaMCPClient` on the official SDK; REST and A2A clients | [Client SDK Guide](../clients/Client%20SDK%20Guide.md) |
+| Python MCP clients | The official MCP Python SDK (1.x, 2.x), FastMCP and sajhaclient connected to SAJHA, side by side, with runnable examples | [Python MCP Clients](../clients/Python%20MCP%20Clients.md) |
 | Command line and desktop clients | The `sajha` CLI; MCP over stdio for Claude Desktop, Claude Code, IDEs | [Command Line](../clients/Command%20Line.md) |
 | Other MCP servers in a SAJHA Net | The SAJHA Net agent in front of any MCP server, the reference library, sponsoring a server instead, and the conformance suite runner | [SAJHA Net Agent](../clients/SAJHA%20Net%20Agent.md) |
 

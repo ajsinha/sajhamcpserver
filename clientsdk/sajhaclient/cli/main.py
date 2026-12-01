@@ -1026,6 +1026,112 @@ def _when(t) -> str:
     return _dt.datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M:%S")
 
 
+# ── commands: streams (docs/architecture/Streaming Tools.md) ──────
+
+def cmd_streams_sources(ctx: Context) -> int:
+    client = ctx.mcp()
+    try:
+        sources = client.stream_sources()
+    finally:
+        client.close()
+    if ctx.json_output:
+        ctx.out.json(sources)
+        return EXIT_OK
+    rows = [(s["tool"], s.get("source_kind") or "", ",".join(s.get("modes") or []),
+             "on" if s.get("topic_enabled") else "off", s.get("summary") or "") for s in sources]
+    if rows:
+        table(ctx.out, rows, ("TOOL", "SOURCE", "MODES", "TOPIC", "SUMMARY"))
+    else:
+        ctx.out.note("no streaming tools you may open (streaming may be off: see /health)")
+    return EXIT_OK
+
+
+def cmd_streams_describe(ctx: Context) -> int:
+    client = ctx.mcp()
+    try:
+        ctx.out.json(client.describe_stream(ctx.args.tool))
+    finally:
+        client.close()
+    return EXIT_OK
+
+
+def cmd_streams_open(ctx: Context) -> int:
+    """Open a stream and print its first result; with --follow, print events as they arrive (JSON lines)
+    until interrupted, --limit events or --reads reads; the stream is closed at the end."""
+    a = ctx.args
+    args = load_json_arg(a.json_args) if a.json_args else {}
+    args.update(parse_kv(a.arg or []))
+    options: Dict[str, Any] = {}
+    if a.follow:
+        options["mode"] = "events"
+    elif a.mode:
+        options["mode"] = a.mode
+    if a.start:
+        options["start"] = a.start
+    client = ctx.mcp()
+    try:
+        stream = client.open_stream(a.tool, args, **options)
+        try:
+            if not a.follow:
+                ctx.out.json(stream.first)
+                return EXIT_OK
+            for ev in stream.events(wait_ms=a.wait_ms, limit=a.limit, max_reads=a.reads):
+                ctx.out.print(json.dumps(ev, default=str))
+            for gap in stream.gaps:
+                ctx.out.error(f"missed events {gap.get('from')}..{gap.get('to')} ({gap.get('reason')})")
+        except KeyboardInterrupt:
+            pass
+        finally:
+            try:
+                stream.close()
+            except Exception:
+                pass
+    finally:
+        client.close()
+    return EXIT_OK
+
+
+def cmd_streams_watch(ctx: Context) -> int:
+    a = ctx.args
+    args = load_json_arg(a.json_args) if a.json_args else {}
+    args.update(parse_kv(a.arg or []))
+    options: Dict[str, Any] = {}
+    if a.workflow:
+        options["workflow"] = {"name": a.workflow}
+    if a.max_fires:
+        options["max_fires"] = a.max_fires
+    if a.cooldown:
+        options["cooldown_seconds"] = a.cooldown
+    if a.label:
+        options["label"] = a.label
+    client = ctx.mcp()
+    try:
+        out = client.watch(a.tool, load_json_arg(a.condition, "--when"), args, **options)
+    finally:
+        client.close()
+    ctx.out.json(out)
+    return EXIT_OK
+
+
+def cmd_streams_watches(ctx: Context) -> int:
+    client = ctx.mcp()
+    try:
+        from sajhaclient.streams import result_data
+        data = result_data(client.call_tool("sajha_stream_watch", {"action": "list"}))
+    finally:
+        client.close()
+    if ctx.json_output:
+        ctx.out.json(data)
+        return EXIT_OK
+    rows = [(w["id"], w.get("tool") or "", w.get("state") or "", f"{w.get('fires', 0)}/{w.get('max_fires', 1)}",
+             w.get("label") or "") for w in data.get("watches") or []]
+    if rows:
+        table(ctx.out, rows, ("WATCH", "TOOL", "STATE", "FIRES", "LABEL"))
+    else:
+        ctx.out.note("no watches")
+    return EXIT_OK
+
+
 def cmd_workflows_list(ctx: Context) -> int:
     data = _wf(ctx, "GET", "")
     if ctx.json_output:
@@ -1412,6 +1518,36 @@ def build_parser() -> argparse.ArgumentParser:
     npn = add(ns, "pin", cmd_net_pin, "manual mode: pin a peer's certificate thumbprint")
     net_flag(npn)
     npn.add_argument("thumbprint")
+    p.set_defaults(func=lambda ctx, _p=p: _usage(_p))
+
+    p = add(sub, "streams", None, "streaming tools: sources, describe, open (or follow), watch, watches")
+    ss = p.add_subparsers(dest="streams_cmd", metavar="ACTION")
+    s1 = add(ss, "sources", cmd_streams_sources, "the streaming tools you may open")
+    json_flag(s1)
+    s2 = add(ss, "describe", cmd_streams_describe, "one streaming tool: key, modes, retention, limits")
+    s2.add_argument("tool")
+    s3 = add(ss, "open", cmd_streams_open, "open a stream and print its first result (--follow: events as they arrive)")
+    s3.add_argument("tool")
+    s3.add_argument("--arg", action="append", metavar="KEY=VALUE", help="a tool argument")
+    s3.add_argument("--json", dest="json_args", metavar="JSON", help="the tool arguments as JSON (@file, '-')")
+    s3.add_argument("--mode", choices=("state", "digest", "events"))
+    s3.add_argument("--start", help="now (default), earliest")
+    s3.add_argument("--follow", "-f", action="store_true", help="print events as JSON lines until Ctrl-C")
+    s3.add_argument("--wait-ms", type=int, default=15000, help="follow: how long each read waits")
+    s3.add_argument("--limit", type=int, help="follow: stop after this many events")
+    s3.add_argument("--reads", type=int, help="follow: stop after this many reads")
+    s4 = add(ss, "watch", cmd_streams_watch, "arm a watch ('wake me when')")
+    s4.add_argument("tool")
+    s4.add_argument("--when", dest="condition", required=True, metavar="JSON",
+                    help='the condition, e.g. \'{"on": "event", "match": {"magnitude": {"min": 7}}}\'')
+    s4.add_argument("--arg", action="append", metavar="KEY=VALUE", help="a tool argument")
+    s4.add_argument("--json", dest="json_args", metavar="JSON", help="the tool arguments as JSON")
+    s4.add_argument("--workflow", help="start this workflow (yours) when it fires")
+    s4.add_argument("--max-fires", type=int)
+    s4.add_argument("--cooldown", type=int, metavar="SECONDS")
+    s4.add_argument("--label")
+    s5 = add(ss, "watches", cmd_streams_watches, "your watches")
+    json_flag(s5)
     p.set_defaults(func=lambda ctx, _p=p: _usage(_p))
 
     p = add(sub, "workflows", None, "workflows: list, run, run history, show a definition or a run")

@@ -1,14 +1,14 @@
 # SAJHA MCP Server — Streaming Tools
 
-> **Status: built in 8.16.0 to 8.18.0.** The event log on `memory` and `redis`, cursor reads,
-> the state view, window digests, conflation, watches with workflow hand-off (and as MCP tasks),
-> readable stream and watch resources, the `internal`, `poll` and `kafka` sources with Schema
-> Registry decoding, Kafka as a Data Connectors kind, the policy `stream` obligation, stream
-> metrics, notices and lint, the recipe for proxying streaming vendors' MCP servers, a switch for
-> every feature and the Streams console pages are built. Still to build, in the later phases of the
-> streaming wave of the
-> [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools): SDK and CLI helpers,
-> SQL over a window (section 9), Pulsar, Protobuf decoding, the federated source and the benchmark. Each
+> **Status: built in 8.16.0 to 8.20.0.** The event log on `memory` and `redis`, cursor reads,
+> the state view, window digests, conflation, SQL over a window, watches with workflow hand-off
+> (and as MCP tasks), readable stream and watch resources, the `internal`, `poll`, `kafka` and
+> `federated` sources with Schema Registry decoding, Kafka as a Data Connectors kind, the policy
+> `stream` obligation, model-sized results, stream metrics, notices and lint, the recipe for
+> proxying streaming vendors' MCP servers, SDK and CLI helpers, a measured rate envelope, a switch
+> for every feature and the Streams console pages are built. Still to build, in the streaming wave
+> of the [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools): more brokers
+> (Pulsar among them) and message formats (Protobuf among them), planned as one batch in section 16. Each
 > section says which parts are planned. Streams across SAJHA Net are a separate design
 > (section 15). Keys are in the
 > [Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools), routes
@@ -245,7 +245,7 @@ Rules:
 | poll | Calls an existing request/response tool on an interval and turns new items into events, by an id path (`tool`, `interval_seconds`, `items`, `id`, `time`, `arguments`) | Runs the tool through its normal path as the service identity `service:streams`, allowed that one tool only, so its outbound guard, credentials, breaker, rate limit and audit apply; the interval is never below `streams.sources.poll.min_interval_seconds` and respects the provider's terms ([Open Data Tools](Open%20Data%20Tools.md)). A proxied tool (another server's) is refused. Opening a poll stream needs access to the wrapped tool too |
 | kafka | A broker topic, through a connection in Data Connectors | Section 8 |
 | pulsar (planned) | A Pulsar topic, the same way | Section 8 |
-| federated (planned) | A proxied MCP server's subscribable resource: on each update the resource is read, compared and the change appended | Shared-credential upstreams only at first |
+| federated | A proxied MCP server's resource (`uri`: `sajha-federation://...`): SAJHA subscribes at the upstream when it offers `resources.subscribe`, and on each update (and every `interval_seconds`, default 300) reads the resource and appends an event when its content changed (`sajha/streams/sources/federated.py`) | Only an approved resource is read; the upstream's shared identity is used (per-user credential modes are not offered: the topic is shared); needs `federation.enabled` |
 
 Each kind is a class derived from the source base class and registered under its kind name;
 the built-in kinds are registered by the same call a plugin's source uses (section 1A). The base
@@ -303,9 +303,10 @@ A Redis restart or a lost process therefore loses retained events, and readers a
 with a gap (section 5), never silently.
 
 **Rate envelope.** The target is agent-rate data: after conflation, ones to tens of events a
-second per topic and hundreds of topics, not a tick plant. It is not measured yet: stream
-scenarios for the benchmark suite
-([Scaling and State](Scaling%20and%20State.md#9-measured-performance)) are a later phase.
+second per topic and hundreds of topics, not a tick plant. The measured envelope (`tools/bench/
+bench_streams.py`) is in [Scaling and State](Scaling%20and%20State.md#streaming-tools) §9: thousands of
+events a second per worker on `redis`, tens of thousands on `memory`, so the design target is met with
+room. On `redis` a batch of events is appended in one pipelined round trip (`log_append_many`).
 
 **One source per topic.** Exactly one worker runs a topic's source, holding a renewing lease
 (the state store's `lease_claim` and `lease_renew` on `stream:src:<topic>`), as the SAJHA Net
@@ -508,14 +509,20 @@ rules, policy, approvals, redaction and audit. The recipe:
 
 ---
 
-## 9. SQL over a window (planned)
+## 9. SQL over a window
 
-Not built; its keys are reserved. One read-only `SELECT` over a subscription's retained window and its state view, as two
-tables, in an in-process DuckDB with external access off, behind the connectors' statement
-guard (`sajha/connectors/guard.py`) and masking rules, with a mandatory row cap, a byte cap
-and a time limit. Aggregates and `GROUP BY` are allowed. It is a query over a bounded
-snapshot, not continuous stream processing, and its description says so. It is off by default
-and gets its own security review before it ships.
+`sajha_stream_sql {stream_id, sql, max_rows}` (`sajha/streams/sql.py`) runs one read-only `SELECT`
+over the caller's own subscription: its retained events (at most 10000) as the table `events` (`seq`,
+`ingest`, `event_time`, `event_id`, one column per top-level scalar field, DOUBLE for numbers and
+VARCHAR otherwise, and `data` as JSON text) and its state view as `state` (`key`, `seq`, `ingest`, the
+same field columns, `data`). Each query gets a fresh in-memory DuckDB with external access off and the
+configuration locked, behind the Data Connectors statement guard (`sajha/connectors/guard.py`: one
+statement; no DDL, DML, `COPY`, file, network or system functions; only those two tables), with a row cap
+(`streams.sql.max_rows`), the byte cap of every result and a time limit (`streams.sql.timeout_seconds`;
+an overrunning query is interrupted). Aggregates, `GROUP BY` and window functions are allowed. Events
+were masked before they were stored, so masked values stay masked. It is a query over a bounded snapshot,
+not continuous stream processing, and its description says so. Off by default (`streams.sql.enabled`);
+the same access re-check as a read applies.
 
 ---
 
@@ -597,6 +604,10 @@ watches, through the stream tools.
   The client polls the watch (`get`) or listens for its hint; or the watch starts a workflow,
   which can call tools, ask Ask SAJHA, wait for a person and deliver its output. A 2026-07-28
   client with the tasks extension can instead follow the watch as an MCP task (section 6).
+- **Model-sized results.** When the caller is a model (the policy source `ask` or `openai_api`), a
+  result holds at most 50 events or rows and fits Ask SAJHA's `ai.ask.max_result_chars`, and a read
+  waits at most 5 s: a model's run has a time budget, and a longer wait is what a watch is for
+  (`_model_defaults` in `sajha/streams/service.py`).
 - **Ask SAJHA** runs inside its step, call and time limits
   ([Intelligence Layer](Intelligence%20Layer.md)), so it reads state and digests in one call
   and, for a monitoring request, proposes a watch through its existing confirmation for
@@ -627,8 +638,7 @@ watches, through the stream tools.
   stream call forwarded from another instance is refused. The design for streams across a net is
   [section 15](#15-streams-across-sajha-net-design-not-built).
 - A poll source never wraps another server's tool (a SAJHA Net or proxied server's tool).
-- Not yet built: conflation, readable stream and watch resources, Protobuf decoding, Pulsar, the
-  federated source, SQL over a window, SDK and CLI helpers, the benchmark (status at the top).
+- Not yet built: brokers beyond Kafka and formats beyond Avro, JSON Schema, JSON and text (section 16).
 - A session's stream hints need its `GET /mcp` stream on the worker that took the
   subscription, as for every resource subscription on that era.
 
@@ -809,6 +819,107 @@ Since 8.16.0, streaming tools and the shared stream tools are left out of every 
 (`_is_stream_tool` in `sajha/net/integration/catalogs.py`), a stream call forwarded from another
 instance is refused (`StreamService.refuse_net`), and a poll source refuses another server's tool
 as its target. No stream result is therefore a remote result to cache.
+
+---
+
+## 16. Brokers and message formats: the plan (not built)
+
+> **Status: plan, not built** ([Roadmap](Roadmap.md) L65 to L67). The owner decided (2026-11-30) to
+> build brokers and formats together in one batch rather than one at a time. Pulsar and Protobuf,
+> earlier separate items, are part of it. Package names below were checked to exist; each one's
+> licence and maintenance are checked when it is adopted.
+
+### 16.1 What exists
+
+One broker kind, `kafka` (section 8), and one decoder: Confluent Schema Registry wire format (Avro,
+JSON Schema), else JSON, else text, else a size-marked stub (`sajha/connectors/broker.py::decode`).
+Decoding lives inside the Kafka module; there is no decoder registry yet.
+
+### 16.2 Principles that carry over
+
+- **Every broker is a source kind and a Data Connectors kind**, behind the same contract as Kafka:
+  `<id>__list_topics`, `<id>__describe_topic`, `<id>__stream`, an allowlist, masking by field, peek and
+  materialized topics, the `streams.sources.<kind>.enabled` switch, pluggable through
+  `register_source_kind` (section 1A).
+- **Reading never changes the broker.** Each kind uses its broker's non-destructive read, or is not
+  offered: no acknowledgement, no committed offset, no durable subscription, no queue drained.
+- **Decoding is separate from brokers.** A decoder registry (`register_decoder(name, cls)`, pluggable
+  like source kinds) turns bytes plus headers into a value; a connection names its decoder chain, and
+  every broker kind uses the same chain. Masking runs after decoding, before storage.
+- **Every result says how a value was decoded** when it was not plain JSON (`_decoded_by`), and a value
+  that fails is a size-marked stub with the reason, counted in `sajha_stream_decode_errors_total`.
+
+### 16.3 Brokers
+
+| Broker | Non-destructive read SAJHA would use | Python package | Local test image | Priority |
+|---|---|---|---|---|
+| Kafka-compatible: Redpanda, Amazon MSK, Confluent Cloud, Azure Event Hubs (Kafka endpoint), WarpStream | the `kafka` kind as built; per-platform auth profiles: SASL/SCRAM, SASL/OAUTHBEARER, MSK IAM | `confluent-kafka`; `aws-msk-iam-sasl-signer-python` for MSK IAM | Redpanda (to pull) | P1: verify and document, add auth profiles |
+| Apache Pulsar | a non-durable `Reader` from a message id: no subscription cursor, no acknowledgement; Pulsar's own schemas decoded by the client | `pulsar-client` | `apachepulsar/pulsar:4.0.4` (pulled) | P1 |
+| RabbitMQ streams (`x-queue-type: stream`) | stream offsets (`x-stream-offset`), which reading does not consume | `rstream` (stream protocol) or `pika` (AMQP 0.9.1 with offsets) | `rabbitmq:4.1-management-alpine` | P2 |
+| RabbitMQ classic and quorum queues | a "tap": an exclusive, auto-delete queue bound to the exchange that feeds the queue, so the real queue is untouched; it sees messages from the moment it is bound | `pika` / `aio-pika` | same | P2 |
+| NATS JetStream | an ephemeral ordered consumer (no durable name, no acknowledgement) | `nats-py` | `nats:2.10-alpine` | P2 |
+| Redis Streams (an external Redis) | `XRANGE` / `XREAD` without a consumer group | `redis` (already used) | `redis:8.2` | P2 (cheap) |
+| Amazon Kinesis Data Streams | `GetShardIterator` + `GetRecords` (no lease table, no checkpoint) | `boto3` | LocalStack (to pull) | P2 |
+| Inbound webhooks (a new `webhook` kind) | SAJHA receives signed POSTs and appends them to a topic; the same signing as workflow webhooks | none | none | P2 |
+| ActiveMQ Classic, Artemis | topics: a non-durable subscription; queues: browse only (Artemis over AMQP 1.0 with the "copy" distribution mode), never consume | `stomp.py`; `python-qpid-proton` for AMQP 1.0 | `apache/activemq-classic`, `apache/activemq-artemis` | P3 |
+| MQTT (IoT) | a clean-session, non-persistent subscription; retained messages give the current value per topic | `paho-mqtt` | Mosquitto (to pull) | P3 |
+| Azure Event Hubs (native AMQP) | a reader with checkpointing off (or the Kafka endpoint, P1) | `azure-eventhub` | none (cloud) | P3 |
+| Google Cloud Pub/Sub | pull acknowledges, so only an administrator-provided subscription dedicated to SAJHA, read and acknowledged there (it changes that subscription only); `seek` for replay | `google-cloud-pubsub` | the Pub/Sub emulator | P3 |
+| Database change data capture | through Debezium into Kafka (works today); a native PostgreSQL replication slot is not offered (it holds WAL on the database) | none | none | covered |
+
+### 16.4 Message formats
+
+| Format or registry | Where the schema comes from | Package | Priority |
+|---|---|---|---|
+| JSON, text, size-marked binary stub | none | none | built |
+| Confluent Schema Registry: Avro, JSON Schema | registry by id | `fastavro` | built (8.17.0) |
+| Confluent Schema Registry: Protobuf | registry by id, as a serialized descriptor (`?format=serialized`), turned into a message class at run time; the message-index prefix of the wire format read first; imports resolved | `protobuf` (installed) | P1 |
+| Message headers (Kafka, AMQP, Pulsar properties) | the message | none | P1: exposed as `headers`, decoded as text, masked like fields |
+| CloudEvents, structured (JSON) and binary mode (`ce_` headers) | the envelope | `cloudevents` or a small parser | P1: unwrapped to `data` plus the `ce_` attributes |
+| Pulsar's built-in schemas (Avro, JSON, primitives) | the topic | `pulsar-client` | P1, with Pulsar |
+| Apicurio Registry (its Confluent-compatible API) | registry | as Confluent | P2: verify |
+| Avro or Protobuf with a fixed schema from configuration (no registry) | the connection record | `fastavro`, `protobuf` | P2 |
+| AWS Glue Schema Registry (its own wire header) | registry | `boto3` | P3 |
+| Azure Schema Registry (Avro, a content type with the schema id) | registry | `azure-schemaregistry` (to check) | P3 |
+| MessagePack, CBOR | none | `msgpack`, `cbor2` | P3 |
+| CSV lines, XML | the connection record (columns); XML parsed safely | `defusedxml` | P3 |
+| Compression (gzip, snappy, lz4, zstd) | the client library | `confluent-kafka` handles it; others per client | P1: verify per broker |
+| Client-side field encryption | key management | none | not planned: values stay ciphertext, marked |
+
+### 16.5 Shared work the batch needs first
+
+1. **The decoder registry** (a planned `decoders` package under `sajha/streams`), moving today's decoding out of the Kafka module
+   unchanged, with the per-connection chain, `_decoded_by`, and the decode-error metric and notice.
+2. **A broker base class** for connections, taking what the Kafka kind repeats (allowlist, topic listing
+   and description, peek and materialized starts, the stored position) so each new kind is small.
+3. **Auth profiles** in the connection record (SASL/SCRAM, OAUTHBEARER, mTLS, cloud identities) as
+   secret references only.
+4. **A test bench of broker containers** (Kafka, Redpanda, Pulsar, RabbitMQ, NATS, ActiveMQ, Mosquitto,
+   LocalStack, Redis, a Schema Registry) behind one fixture, each test skipped when its container is
+   absent, and a "the broker is unchanged afterwards" check per kind, as the Kafka test has.
+5. **Console:** the Data Connectors form per kind; decode errors and the decoder chain on the Topics page.
+
+### 16.6 Proposed order, in one batch
+
+- **Batch A (P1):** sections 16.5.1 to 16.5.4; Protobuf, headers, CloudEvents; Kafka-compatible
+  platforms verified with auth profiles; Pulsar with its schemas; compression verified.
+- **Batch B (P2):** RabbitMQ streams and the classic-queue tap, NATS JetStream, external Redis
+  Streams, Kinesis, the inbound webhook kind; fixed-schema Avro and Protobuf; Apicurio.
+- **Batch C (P3):** ActiveMQ and Artemis, MQTT, Event Hubs native, Google Pub/Sub, Glue and Azure
+  registries, MessagePack, CBOR, CSV, XML.
+
+Each batch ends as the streaming wave's releases have: the full suite, a drill against real
+containers, the guide's as-built pass, a tutorial step per new kind, and a release.
+
+### 16.7 Decisions for the owner
+
+1. Which brokers your estate actually runs, to reorder batches B and C (RabbitMQ and ActiveMQ already
+   run locally here).
+2. Whether the RabbitMQ classic-queue "tap" (an extra bound queue at the broker) is acceptable, given
+   that it is a change at the broker, even though it never touches the real queue.
+3. Whether Google Pub/Sub's dedicated-subscription model (SAJHA acknowledges on a subscription made
+   for it) is acceptable, or Pub/Sub stays out.
+4. Whether the inbound webhook kind belongs in this batch or with SAJHA Net streams (L63).
 
 ---
 

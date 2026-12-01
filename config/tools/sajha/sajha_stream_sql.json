@@ -1,0 +1,39 @@
+{
+  "name": "sajha_stream_sql",
+  "implementation": "sajha.streams.tool.SharedStreamTool",
+  "description": "Runs one read-only SQL SELECT over an open stream's retained window and its state view, as the tables events (seq, ingest, event_time, event_id, one column per top-level field, data as JSON text) and state (key, seq, ingest, the field columns, data). Aggregates, GROUP BY and window functions are allowed; no DDL, DML, files or network. A query over a bounded snapshot, not continuous processing.\nReturns: columns, rows (capped), row_count, stop_reason (complete, max_rows, max_bytes), window (events, state_keys, seq_range), fields (the column types found).\nInputs (* required): stream_id* (from a streaming tool), sql* (one SELECT); max_rows.\nExample: {\"stream_id\": \"st_...\", \"sql\": \"SELECT place, count(*) AS n, max(magnitude) AS biggest FROM events GROUP BY place ORDER BY n DESC\"}",
+  "version": "1.0.0",
+  "enabled": true,
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "stream_id": {
+        "type": "string",
+        "description": "An open stream of yours."
+      },
+      "sql": {
+        "type": "string",
+        "maxLength": 20000,
+        "description": "One SELECT over the tables events and state."
+      },
+      "max_rows": {
+        "type": "integer",
+        "minimum": 1,
+        "description": "Most rows (capped by the server)."
+      }
+    },
+    "required": [
+      "stream_id",
+      "sql"
+    ],
+    "additionalProperties": false
+  },
+  "annotations": {
+    "readOnlyHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false
+  },
+  "stream": {
+    "shared": "sql"
+  }
+}

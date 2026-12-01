@@ -118,8 +118,8 @@ class SharedStreamTool(BaseMCPTool):
     def __init__(self, config: Dict[str, Any] = None):
         super().__init__(config)
         self.role = ((self.config.get('stream') or {}).get('shared') or '').strip()
-        if self.role not in ('read', 'close', 'list', 'list_sources', 'describe', 'watch'):
-            raise ValueError(f'{self.name}: stream.shared must be read, close, list, list_sources, describe or watch')
+        if self.role not in ('read', 'close', 'list', 'list_sources', 'describe', 'watch', 'sql'):
+            raise ValueError(f'{self.name}: stream.shared must be read, close, list, list_sources, describe, watch or sql')
 
     def get_input_schema(self) -> Dict:
         return self._input_schema or {'type': 'object', 'properties': {}}
@@ -144,6 +144,8 @@ class SharedStreamTool(BaseMCPTool):
         if self.role == 'watch':
             from sajha.streams.watches import get_watch_service
             return get_watch_service().tool_call(args)
+        if self.role == 'sql':
+            return svc.sql(args)
         if self.role == 'list_sources':
             return list_sources(svc)
         return describe(svc, args.get('tool'))

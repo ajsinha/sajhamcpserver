@@ -226,6 +226,7 @@ These guides document each provider's tools, parameters and API keys.
 ## Clients and security
 
 - [Client SDK Guide](clients/Client%20SDK%20Guide.md)
+- [Python MCP Clients](clients/Python%20MCP%20Clients.md): the official MCP Python SDK (1.x, 2.x), FastMCP and sajhaclient with SAJHA, side by side, with runnable examples
 - [Command Line](clients/Command%20Line.md): the `sajha` CLI, and SAJHA over stdio for desktop clients
 - [SAJHA Net Agent](clients/SAJHA%20Net%20Agent.md): any MCP server as a SAJHA Net participant, the reference library and the conformance suite
 - [Security Model](security/Security%20Model.md): credentials and the credential files, single sign-on, roles and tool access, OAuth, transport protections, the deployment checklist

@@ -241,6 +241,19 @@ class RedisStateStore(StateStore):
         return int(self._lappend(keys=list(self._log_keys(key)),
                                  args=[dumps(event), max(1, int(max_len)), cutoff, _px(ttl) or 0, now_ms]))
 
+    def log_append_many(self, key: str, events: list, max_len: int, max_age: Optional[float] = None,
+                        ttl: Optional[float] = None) -> list:
+        """The append script once per event, all in one pipelined round trip."""
+        if not events:
+            return []
+        now_ms = int(time.time() * 1000)
+        cutoff = now_ms - int(max_age * 1000) if max_age is not None else -1
+        keys = list(self._log_keys(key))
+        pipe = self.r.pipeline(transaction=False)
+        for e in events:
+            self._lappend(keys=keys, args=[dumps(e), max(1, int(max_len)), cutoff, _px(ttl) or 0, now_ms], client=pipe)
+        return [int(x) for x in pipe.execute()]
+
     def log_read(self, key: str, after_seq: int, limit: int, max_age: Optional[float] = None) -> list:
         if limit <= 0:
             return []

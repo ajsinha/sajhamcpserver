@@ -29,7 +29,7 @@ _builtins_loaded = False
 
 #: modules whose import registers the built-in kinds (each calls register_source_kind)
 _BUILTIN_MODULES = ('sajha.streams.sources.internal', 'sajha.streams.sources.poll',
-                    'sajha.streams.sources.kafka')
+                    'sajha.streams.sources.kafka', 'sajha.streams.sources.federated')
 
 
 def register_source_kind(kind: str, cls: Type[StreamSource]) -> None:

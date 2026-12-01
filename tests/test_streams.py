@@ -650,3 +650,102 @@ def test_conflation_keeps_the_latest_per_key_per_interval(env, monkeypatch):
     svc.flush_conflated(topic)
     got = [e['data'] for _, _, e in store.log_read('stream:log:ticks_stream', 0, 50)]
     assert got[-1] == {'sym': 'A', 'px': 3}                              # the latest of the interval
+
+
+# ── SQL over a window ─────────────────────────────────────────────────
+
+def test_stream_sql_queries_the_window_and_refuses_everything_else(env, monkeypatch):
+    svc, tool, store = env
+    monkeypatch.setenv('SAJHA_STREAMS_SQL_ENABLED', 'true')
+    FeedTool.items = [{'id': str(i), 'mag': float(i), 'place': 'Fiji' if i % 2 else 'Chile', 't': i}
+                      for i in range(10)]
+    res = tool.execute({'region': 'r', 'mode': 'events'})
+    out = svc.sql({'stream_id': res['stream_id'],
+                   'sql': 'SELECT place, count(*) AS n, max(mag) AS top FROM events GROUP BY place ORDER BY place'})
+    assert out['rows'] == [{'place': 'Chile', 'n': 5, 'top': 8.0}, {'place': 'Fiji', 'n': 5, 'top': 9.0}]
+    assert out['fields']['mag'] == 'DOUBLE' and out['window']['events'] == 10
+    st = svc.sql({'stream_id': res['stream_id'], 'sql': 'SELECT count(*) AS keys FROM state'})
+    assert st['rows'] == [{'keys': 10}]
+    capped = svc.sql({'stream_id': res['stream_id'], 'sql': 'SELECT seq FROM events', 'max_rows': 3})
+    assert capped['row_count'] == 3 and capped['stop_reason'] == 'max_rows'
+    for bad in ('DELETE FROM events', "SELECT * FROM read_csv('/etc/passwd')", 'SELECT 1; SELECT 2',
+                'SELECT * FROM other_table', "COPY events TO '/tmp/x.csv'", 'CREATE TABLE t AS SELECT 1'):
+        with pytest.raises(StreamError):
+            svc.sql({'stream_id': res['stream_id'], 'sql': bad})
+    token = set_caller(Caller('mallory', access=lambda n: True))
+    try:
+        with pytest.raises(StreamError, match='unknown or expired'):
+            svc.sql({'stream_id': res['stream_id'], 'sql': 'SELECT 1'})
+    finally:
+        reset(token)
+
+
+def test_stream_sql_is_off_by_default(env):
+    svc, tool, store = env
+    res = tool.execute({'region': 'r'})
+    with pytest.raises(StreamError, match='sql.enabled'):
+        svc.sql({'stream_id': res['stream_id'], 'sql': 'SELECT 1'})
+
+
+# ── the federated source ─────────────────────────────────────────────
+
+class FakeFederation:
+    def __init__(self):
+        self.text = '{"price": 1}'
+        self.watched, self.released = [], []
+
+    def subscribe_problem(self, uri):
+        return None
+
+    def watch(self, holder, uri):
+        self.watched.append((holder, uri))
+
+    def release(self, holder):
+        self.released.append(holder)
+
+    def read_resource(self, uri):
+        return {'contents': [{'uri': uri, 'mimeType': 'application/json', 'text': self.text}]}
+
+
+def test_federated_source_appends_on_change_only(env, monkeypatch):
+    svc, tool, store = env
+    from sajha.streams.sources import federated
+    fake = FakeFederation()
+    monkeypatch.setattr(federated, '_manager', lambda: fake)
+    uri = 'sajha-federation://pricing/res%3A%2F%2Fquote'
+    t = StreamingTool(stream_config('quote_stream', stream={
+        'source': {'type': 'federated', 'uri': uri, 'interval_seconds': 3600}, 'key': [], 'key_field': None,
+        'modes': ['events']}))
+    svc.registry.tools[t.name] = t
+    res = t.execute({'mode': 'events', 'start': 'earliest'})
+    assert [e['data']['contents'][0]['data'] for e in res['events']] == [{'price': 1}]
+    assert fake.watched and fake.watched[0][1] == uri
+    run = svc._running['quote_stream']
+    from sajha.core.change_bus import ChangeEvent
+    run.source._on_event(ChangeEvent('resource_updated', uri))          # an update with no change
+    run.source.tick(time.time())
+    fake.text = '{"price": 2}'
+    run.source._on_event(ChangeEvent('resource_updated', uri))
+    run.source.tick(time.time())
+    r = svc.read({'stream_id': res['stream_id'], 'cursor': res['cursor']})
+    assert [e['data']['contents'][0]['data'] for e in r['events']] == [{'price': 2}]
+    svc._stop_source('quote_stream')
+    assert fake.released
+    with pytest.raises(ValueError, match='proxied resource URI'):
+        StreamingTool(stream_config('bad_fed', stream={'source': {'type': 'federated', 'uri': 'http://x'}}))
+
+
+def test_a_model_caller_gets_results_sized_for_its_context(env, monkeypatch):
+    from sajha.policy.context import using_source
+    from sajha.streams import service as service_mod
+    svc, tool, store = env
+    FeedTool.items = [{'id': str(i), 'mag': 1, 'place': 'p' * 50, 't': i} for i in range(120)]
+    monkeypatch.setenv('SAJHA_STREAMS_LIMITS_MAX_EVENTS_PER_READ', '200')
+    monkeypatch.setitem(stream_config()['stream']['read'], 'max_events', 200)
+    with using_source('ask', override=True):
+        res = tool.execute({'region': 'r', 'mode': 'events', 'start': 'earliest', 'max_events': 500})
+    assert len(res['events']) <= service_mod.MODEL_MAX_EVENTS
+    assert len(json.dumps(res)) < 4000 + 1500
+    with using_source('ask', override=True):
+        assert service_mod._model_defaults({'wait_ms': 60000})['wait_ms'] == service_mod.MODEL_MAX_WAIT_MS
+    assert service_mod._model_defaults({'wait_ms': 60000}) == {'wait_ms': 60000}     # other callers unchanged

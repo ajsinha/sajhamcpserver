@@ -221,6 +221,32 @@ print(client.a2a.get_agent_card().get("name"))
 usage = client.rest.report_tools_usage("7d")
 ```
 
+### 3.6a Streaming tools
+
+Helpers over the streaming tools ([Streaming Tools](../architecture/Streaming%20Tools.md)), on both
+clients (`sajhaclient/streams.py`). They are ordinary `tools/call`s, so they work on both protocol eras.
+
+| Member | What it does |
+|--------|--------------|
+| `await client.open_stream(tool, arguments=None, on_gap="report", **options)` | Calls the streaming tool and returns a `Stream`; `options` are `mode`, `start`, `max_events`, `filter`, `fields`, ... The open's own result is in `stream.first` |
+| `await stream.read(wait_ms=0, **options)` | One bounded result from the current cursor; the cursor moves on |
+| `async for ev in stream.events(wait_ms=15000, limit=None, max_reads=None)` | Events as they arrive (events mode), across waits |
+| `await stream.state(**options)`, `await stream.digest(**options)` | The state view's rows; a digest (or `window_seconds` windows) since the cursor |
+| `await stream.close()` | Ends the stream (also on leaving `async with stream`) |
+| `stream.gaps` | Every gap reported (missed events); with `on_gap="raise"` a gap raises `StreamGap` |
+| `await client.stream_sources()`, `await client.describe_stream(tool)` | What you may open; one stream's key, modes, retention and limits |
+| `await client.watch(tool, condition, arguments=None, **options)`, `await client.watch_status(watch_id)` | Arm a watch; its state, fires and recent fires |
+
+`SajhaMCPSyncClient.open_stream` returns a `SyncStream` with the same members, blocking (`events()` is a
+plain iterator). A refused call raises `StreamError`.
+
+```python
+with SajhaMCPSyncClient(url, api_key=key) as c:
+    with c.open_stream("hazards_earthquakes_stream", {"min_magnitude": 6}, mode="events") as s:
+        for ev in s.events(wait_ms=15000, limit=5):
+            print(ev["data"]["place"])
+```
+
 ### 3.7 Auth, results and errors
 
 - **Auth precedence** (same as the zero-dependency clients): explicit `auth=`, then `api_key` (sent as `X-API-Key`), then `jwt_token` (sent as `Authorization: Bearer`), then `username` + `password` (logs in via `JWTAuth` and sends `Bearer`), then no auth. Headers are stamped on every request and `refresh_if_needed()` runs each time, so JWT and OAuth refresh keep working on long sessions. A failed refresh is logged rather than raised; the server then answers 401.
@@ -639,6 +665,10 @@ For raw MCP JSON-RPC on `/mcp`, including the headers each protocol era requires
 ---
 
 ## 12. Examples and tests
+
+The official MCP Python SDK (1.x, 2.x) and FastMCP used directly, without this package, are in
+[Python MCP Clients](Python%20MCP%20Clients.md), with their examples in `clientsdk/examples/`.
+
 
 `clientsdk/examples/`:
 

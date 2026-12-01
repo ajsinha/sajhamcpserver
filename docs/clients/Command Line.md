@@ -93,6 +93,11 @@ nothing and says so.
 | `sajha workflows list` | Your workflows (administrators: all): enabled, version, owner, triggers ([Workflows](../architecture/Workflows.md)) | `GET /api/workflows` |
 | `sajha workflows run NAME [--input k=v ...] [--input-json JSON] [--wait SEC] [--idempotency-key K]` | Start a run; `--wait` (at most 300 s) waits and prints the output. Exit 1 when the run fails or is cancelled | `POST /api/workflows/{name}/runs` |
 | `sajha workflows runs NAME [--status S] [--limit N]` | Run history | `GET /api/workflows/{name}/runs` |
+| `sajha streams sources` | The streaming tools you may open ([Streaming Tools](../architecture/Streaming%20Tools.md)) | MCP `sajha_stream_list_sources` |
+| `sajha streams describe TOOL` | One streaming tool: key, modes, retention, limits | MCP `sajha_stream_describe` |
+| `sajha streams open TOOL [--arg k=v ...] [--json JSON] [--mode M] [--start S] [--follow] [--wait-ms MS] [--limit N] [--reads N]` | Open a stream and print its first result; with `--follow`, print events as JSON lines as they arrive (each read waits up to `--wait-ms`) until Ctrl-C, `--limit` events or `--reads` reads; missed events are reported on stderr; the stream is closed at the end | MCP: the streaming tool, `sajha_stream_read`, `sajha_stream_close` |
+| `sajha streams watch TOOL --when JSON [--arg k=v ...] [--workflow NAME] [--max-fires N] [--cooldown SEC] [--label L]` | Arm a watch ("wake me when") | MCP `sajha_stream_watch` |
+| `sajha streams watches` | Your watches | MCP `sajha_stream_watch` |
 | `sajha workflows show NAME [--yaml]` / `show RUN_ID` | A definition (JSON, or YAML), or a run with its steps (status, attempts, time, error) | `GET /api/workflows/{name}`, `/api/workflows/runs/{id}` |
 | `sajha config show [--remote]` | Effective CLI settings; `--remote`: the server's effective `ai.*` configuration (admin) | local / `GET /api/ai/config` |
 | `sajha serve [--stdio]` | Run the server from a checkout (see §5) | |
