@@ -2,6 +2,16 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
+## Unreleased
+
+### Documentation
+
+- **The streaming plan for brokers and message formats rewritten** ([Streaming Tools](docs/architecture/Streaming%20Tools.md)
+  §16; Roadmap L65 to L67): Kafka and ActiveMQ for now (Classic and Artemis; topics by non-durable subscription,
+  queues by browse only, JMS selectors), a broker subscription abstraction modelled on the DishtaYantra
+  publisher and subscriber layer (driver, reader, message envelope, capabilities, option declarations), a
+  pluggable decoder registry with JSON and Protobuf as the formats for now, and the owner's open decisions.
+
 ## v8.20.0 (November 2026) — streaming tools: SQL, the federated source, SDK and CLI, the envelope
 
 ### Added
