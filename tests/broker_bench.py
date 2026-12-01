@@ -4,7 +4,8 @@ The broker container test bench (docs/architecture/Streaming Tools.md §16.7): o
 ``broker_bench``, over every broker kind a test names, each a :class:`Bench` registered with
 :func:`register_bench`. A test is skipped when its broker does not answer, and every test ends with a
 "broker unchanged afterwards" check for its kind (Kafka: no consumer group of SAJHA's and no committed
-offset on the bench's topics; a later kind adds its own, such as queue depth and consumer count).
+offset on the bench's topics; ActiveMQ: every bench queue holds what the bench put on it and was never
+dequeued, no consumer is left, and no durable subscription or subscription queue is left).
 
     from tests.broker_bench import broker_bench  # noqa: F401  (the fixture)
 
@@ -18,7 +19,15 @@ offset on the bench's topics; a later kind adds its own, such as queue depth and
 Addresses come from the environment, so a CI job or a developer points the bench at its containers:
 ``SAJHA_TEST_KAFKA`` (default ``localhost:9092``), ``SAJHA_TEST_KAFKA_TX`` (a Kafka whose transaction
 log can be written on one node, default ``localhost:59092``), ``SAJHA_TEST_SCHEMA_REGISTRY`` (default
-``http://localhost:58081``).
+``http://localhost:58081``). ActiveMQ Classic (bench ``activemq``): ``SAJHA_TEST_ACTIVEMQ`` (STOMP, default
+``localhost:61713``) and ``SAJHA_TEST_ACTIVEMQ_JOLOKIA`` (default ``http://localhost:18161/api/jolokia``).
+ActiveMQ Artemis (bench ``activemq-artemis``): ``SAJHA_TEST_ARTEMIS`` (STOMP, default ``localhost:61813``),
+``SAJHA_TEST_ARTEMIS_AMQP`` (default ``localhost:15772``) and ``SAJHA_TEST_ARTEMIS_JOLOKIA`` (default
+``http://localhost:18261/console/jolokia``). The ActiveMQ defaults match these containers::
+
+    docker run -d --name sajha-amq-classic -p 61713:61613 -p 18161:8161 apache/activemq-classic:6.1.7
+    docker run -d --name sajha-amq-artemis -e ARTEMIS_USER=artemis -e ARTEMIS_PASSWORD=artemis
+               -p 61813:61613 -p 15772:5672 -p 18261:8161 apache/activemq-artemis:2.42.0
 
 To add a kind: subclass :class:`Bench` (``available``, ``create``, ``produce``, ``connection``,
 ``snapshot``, ``assert_unchanged``, ``cleanup``) and call ``register_bench('<kind>', YourBench)``.
@@ -209,6 +218,215 @@ class KafkaTxBench(KafkaBench):
 
 register_bench('kafka', KafkaBench)
 register_bench('kafka-tx', KafkaTxBench)
+
+
+# ── ActiveMQ ───────────────────────────────────────────────────────────
+
+class ActiveMQBench(Bench):
+    """ActiveMQ Classic: STOMP to produce, Jolokia to check. Destinations are typed (``queue/<name>``,
+    ``topic/<name>``). "Unchanged" means: every bench queue still holds exactly what the bench put on it
+    and was never dequeued, no consumer is left on a bench destination, and no durable subscription was
+    created."""
+    kind = 'activemq'
+    flavor = 'classic'
+    env, default = 'SAJHA_TEST_ACTIVEMQ', 'localhost:61713'
+    jolokia_env, jolokia_default = 'SAJHA_TEST_ACTIVEMQ_JOLOKIA', 'http://localhost:18161/api/jolokia'
+    user_env, user_default = 'SAJHA_TEST_ACTIVEMQ_USER', 'admin'
+    password_env, password_default = 'SAJHA_TEST_ACTIVEMQ_PASSWORD', 'admin'
+
+    def __init__(self):
+        self.address = os.environ.get(self.env, self.default)
+        self.jolokia = os.environ.get(self.jolokia_env, self.jolokia_default).rstrip('/') + '/'
+        self.user = os.environ.get(self.user_env, self.user_default)
+        self.password = os.environ.get(self.password_env, self.password_default)
+        self.password_ref = f'SAJHA_BENCH_AMQ_PASSWORD_{self.flavor.upper()}'
+        os.environ[self.password_ref] = self.password
+        self.destinations: List[str] = []
+        self.produced: Dict[str, int] = {}
+
+    # -- clients ------------------------------------------------------------
+    def stomp(self, text: bool = False):
+        import stomp
+        host, port = self.address.rsplit(':', 1)
+        c = stomp.Connection12([(host, int(port))], auto_decode=False, auto_content_length=not text,
+                               reconnect_attempts_max=1)
+        c.connect(self.user, self.password, wait=True)
+        return c
+
+    def _jolokia(self, body: Dict[str, Any]) -> Any:
+        import httpx
+        from urllib.parse import urlsplit
+        u = urlsplit(self.jolokia)
+        r = httpx.post(self.jolokia, json=body, auth=(self.user, self.password), timeout=10,
+                       headers={'Origin': f'{u.scheme}://{u.netloc}'})
+        data = r.json()
+        if data.get('status') != 200:
+            if 'InstanceNotFoundException' in str(data.get('error_type') or data.get('error')):
+                return {}                     # a pattern that matches nothing (yet)
+            raise RuntimeError(data.get('error'))
+        return data.get('value')
+
+    def available(self) -> bool:
+        try:
+            self.stomp().disconnect()
+            self._jolokia({'type': 'search', 'mbean': 'java.lang:type=Runtime'})
+            return True
+        except Exception:
+            return False
+
+    # -- destinations -----------------------------------------------------
+    def create(self, prefix: str, type: str = 'queue', **kw: Any) -> str:
+        name = f'{type}/{self.unique(prefix)}'
+        self.destinations.append(name)
+        if type == 'queue':
+            self.produced[name] = 0
+        return name
+
+    def stomp_destination(self, name: str) -> Tuple[str, Dict[str, str]]:
+        return '/' + name, {}
+
+    def produce(self, name, value, key=None, headers=None, text=False, **kw):
+        """A BytesMessage (content-length set), or with ``text`` a TextMessage."""
+        dest, extra = self.stomp_destination(name)
+        c = self.stomp(text=text)
+        try:
+            body = value.decode('utf-8') if text and isinstance(value, bytes) else value
+            hdrs = dict(extra)
+            hdrs.update({k: (v.decode() if isinstance(v, bytes) else v) for k, v in (headers or [])})
+            c.send(dest, body, headers=hdrs)
+        finally:
+            c.disconnect()
+        if name in self.produced:
+            self.produced[name] += 1
+
+    def connection(self, cid: str, management: bool = True, **options: Any) -> Dict[str, Any]:
+        opts = dict({'servers': [self.address], 'user': self.user}, **options)
+        secrets = {'password': f'env:{self.password_ref}'}
+        if management:
+            opts.update(management_url=self.jolokia, management_user=self.user)
+            secrets['management_password'] = f'env:{self.password_ref}'
+        return {'id': cid, 'kind': 'activemq', 'options': opts, 'secrets': secrets,
+                'allow': {'topics': ['topic/sajha_bench_*', 'queue/sajha_bench_*']}}
+
+    # -- the "broker unchanged" check ---------------------------------------
+    def stats(self) -> Dict[str, Dict[str, Any]]:
+        """Per bench destination: depth, consumers, dequeued."""
+        beans = self._jolokia({'type': 'read', 'mbean': 'org.apache.activemq:type=Broker,brokerName=*,'
+                               'destinationType=*,destinationName=sajha_bench_*',
+                               'attribute': ['QueueSize', 'ConsumerCount', 'DequeueCount']}) or {}
+        out = {}
+        for mbean, a in beans.items():
+            props = dict(p.split('=', 1) for p in mbean.split(':', 1)[1].split(','))
+            out[f'{props["destinationType"].lower()}/{props["destinationName"]}'] = {
+                'depth': a.get('QueueSize'), 'consumers': a.get('ConsumerCount'), 'dequeued': a.get('DequeueCount')}
+        return out
+
+    def durable_subscriptions(self) -> int:
+        v = self._jolokia({'type': 'read', 'mbean': 'org.apache.activemq:type=Broker,brokerName=*',
+                           'attribute': ['DurableTopicSubscribers', 'InactiveDurableTopicSubscribers']}) or {}
+        return sum(len(a.get('DurableTopicSubscribers') or []) + len(a.get('InactiveDurableTopicSubscribers') or [])
+                   for a in v.values())
+
+    def snapshot(self) -> Any:
+        return {'stats': self.stats(), 'durable': self.durable_subscriptions()}
+
+    def assert_unchanged(self, before: Any, after: Any) -> None:
+        assert after['durable'] == before['durable'], 'a durable subscription was left on the broker'
+        for name, st in after['stats'].items():
+            if name not in self.destinations:
+                continue
+            assert not st.get('consumers'), f'a consumer was left on {name}'
+            if name in self.produced:
+                assert st['depth'] == self.produced[name], f'{name}: depth {st["depth"]}, produced {self.produced[name]}'
+                assert not st['dequeued'], f'{name}: a message was dequeued'
+
+    def cleanup(self) -> None:
+        for name in self.destinations:
+            dtype, _, n = name.partition('/')
+            op = 'removeQueue(java.lang.String)' if dtype == 'queue' else 'removeTopic(java.lang.String)'
+            try:
+                self._jolokia({'type': 'exec', 'mbean': 'org.apache.activemq:type=Broker,brokerName=localhost',
+                               'operation': op, 'arguments': [n]})
+            except Exception:
+                pass
+
+
+class ArtemisBench(ActiveMQBench):
+    """ActiveMQ Artemis: STOMP to produce (the routing type in a header), AMQP for map messages, the
+    management API (Jolokia) to check. "Unchanged" adds: no subscription queue is left on a bench topic
+    address (a durable subscription would be one)."""
+    kind = 'activemq-artemis'
+    flavor = 'artemis'
+    env, default = 'SAJHA_TEST_ARTEMIS', 'localhost:61813'
+    jolokia_env, jolokia_default = 'SAJHA_TEST_ARTEMIS_JOLOKIA', 'http://localhost:18261/console/jolokia'
+    user_env, user_default = 'SAJHA_TEST_ARTEMIS_USER', 'artemis'
+    password_env, password_default = 'SAJHA_TEST_ARTEMIS_PASSWORD', 'artemis'
+
+    def __init__(self):
+        super().__init__()
+        self.amqp = os.environ.get('SAJHA_TEST_ARTEMIS_AMQP', 'localhost:15772')
+
+    def stomp_destination(self, name: str) -> Tuple[str, Dict[str, str]]:
+        dtype, _, n = name.partition('/')
+        return n, {'destination-type': 'ANYCAST' if dtype == 'queue' else 'MULTICAST'}
+
+    def connection(self, cid: str, management: bool = True, **options: Any) -> Dict[str, Any]:
+        rec = super().connection(cid, management, **options)
+        rec['options'].setdefault('amqp_servers', [self.amqp])
+        return rec
+
+    def produce_amqp(self, name: str, body: Any, properties: Optional[Dict[str, Any]] = None) -> None:
+        from proton import Message
+        from proton.utils import BlockingConnection
+        c = BlockingConnection(f'amqp://{self.amqp}', user=self.user, password=self.password, allowed_mechs='PLAIN')
+        try:
+            s = c.create_sender(name.partition('/')[2])
+            s.send(Message(body=body, properties=properties or {}))
+        finally:
+            c.close()
+        if name in self.produced:
+            self.produced[name] += 1
+
+    def stats(self) -> Dict[str, Dict[str, Any]]:
+        beans = self._jolokia({'type': 'read', 'mbean': 'org.apache.activemq.artemis:broker=*,component=addresses,'
+                               'address=*,subcomponent=queues,routing-type=*,queue=*',
+                               'attribute': ['MessageCount', 'ConsumerCount', 'MessagesAcknowledged']}) or {}
+        out: Dict[str, Dict[str, Any]] = {}
+        for mbean, a in beans.items():
+            props = {k: v.strip('"') for k, v in (p.split('=', 1) for p in mbean.split(':', 1)[1].split(','))}
+            addr = props.get('address', '')
+            if not addr.startswith('sajha_bench_'):
+                continue
+            if props.get('routing-type') == 'anycast':
+                out[f'queue/{addr}'] = {'depth': a.get('MessageCount'), 'consumers': a.get('ConsumerCount'),
+                                        'dequeued': a.get('MessagesAcknowledged')}
+            else:                                   # a subscription queue on a topic address
+                t = out.setdefault(f'topic/{addr}', {'subscriptions': 0, 'consumers': 0})
+                t['subscriptions'] += 1
+                t['consumers'] += int(a.get('ConsumerCount') or 0)
+        return out
+
+    def durable_subscriptions(self) -> int:
+        return 0      # Artemis: a subscription is a queue on the topic address, checked in assert_unchanged
+
+    def assert_unchanged(self, before: Any, after: Any) -> None:
+        super().assert_unchanged(before, after)
+        for name, st in after['stats'].items():
+            if name in self.destinations and name.startswith('topic/'):
+                assert not st.get('subscriptions'), f'a subscription queue was left on {name}'
+
+    def cleanup(self) -> None:
+        for name in self.destinations:
+            try:
+                self._jolokia({'type': 'exec', 'mbean': 'org.apache.activemq.artemis:broker="0.0.0.0"',
+                               'operation': 'deleteAddress(java.lang.String,boolean)',
+                               'arguments': [name.partition('/')[2], True]})
+            except Exception:
+                pass
+
+
+register_bench('activemq', ActiveMQBench)
+register_bench('activemq-artemis', ArtemisBench)
 
 
 @pytest.fixture

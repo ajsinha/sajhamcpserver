@@ -34,6 +34,7 @@ SPEC: Dict[str, Tuple[type, Any, str]] = {
     'sources.internal.enabled': (bool, True, 'switch'),
     'sources.poll.enabled': (bool, True, 'switch'),
     'sources.kafka.enabled': (bool, False, 'switch'),
+    'sources.activemq.enabled': (bool, False, 'switch'),
     'sources.pulsar.enabled': (bool, False, 'switch'),
     'sources.federated.enabled': (bool, False, 'switch'),
     'sources.poll.min_interval_seconds': (int, 5, 'min'),

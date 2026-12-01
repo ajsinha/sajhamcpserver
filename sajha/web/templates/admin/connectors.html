@@ -258,19 +258,21 @@ function kindChanged(){
   var show=function(cls,on){document.querySelectorAll(cls).forEach(function(e){e.style.display=on?'':'none'})};
   show('.k-net',!file&&!http);show('.k-file',file);show('.k-http',http);
   show('.k-vector',k==='pgvector'||http);show('.k-search',k==='pgvector'||http);show('.k-user',!!(KINDS[k]||{}).per_user);
-  // a broker connection (kind kafka): Host is the bootstrap servers, the allowlist names topics
-  var broker=fam==='stream';
+  // a broker connection: Host is its servers option, the allowlist names topics (shared fields: its driver's)
+  var broker=fam==='stream', sh=shared(k);
   ['fPort','fDb'].forEach(function(i){document.getElementById(i).parentNode.style.display=broker?'none':''});
   var lab=function(i,t){var l=document.querySelector('label[for="'+i+'"]');if(l)l.textContent=t};
-  lab('fHost',broker?_t('Bootstrap servers'):_t('Host'));lab('fUser',broker?_t('SASL user'):_t('User'));
+  lab('fHost',broker?sh.servers_label:_t('Host'));lab('fUser',broker?sh.user_label:_t('User'));
   lab('fTables',broker?_t('Allowed topics (globs)'):_t('Allowed tables (globs)'));
-  document.getElementById('fHost').placeholder=broker?'broker1:9092,broker2:9092':'db.internal';
+  document.getElementById('fHost').placeholder=broker?sh.example:'db.internal';
   document.getElementById('fSchemas').parentNode.style.display=broker?'none':'';
   renderBroker(broker?k:'');
 }
 // a broker kind's own options, generated from its driver's declaration (BrokerDriver.OPTIONS)
-var BROKER_COVERED={bootstrap_servers:1,sasl_username:1,sasl_password:1}, brokerKind=null;
-function brokerOptions(k){return (((KINDS[k]||{}).broker||{}).options||[]).filter(function(o){return !BROKER_COVERED[o.name]})}
+var brokerKind=null;
+// the options a broker kind shows in the shared Host, User and Password fields (BrokerDriver.SHARED_FIELDS)
+function shared(k){return ((KINDS[k]||{}).broker||{}).shared||{}}
+function brokerOptions(k){var sh=shared(k);return (((KINDS[k]||{}).broker||{}).options||[]).filter(function(o){return o.name!==sh.servers&&o.name!==sh.user&&o.name!==sh.password})}
 function renderBroker(k){
   var box=document.getElementById('fBroker');
   if(k===brokerKind)return;brokerKind=k;
@@ -310,9 +312,10 @@ function formData(){
   var k=v('fKind'), fam=family(k), opts=json('fOpts'), secrets=json('fSecrets');
   if(v('fHost'))opts.host=v('fHost');if(v('fPort'))opts.port=Number(v('fPort'));if(v('fDb'))opts.database=v('fDb');
   if(v('fUser'))opts.user=v('fUser');if(v('fPath'))opts.path=v('fPath');if(v('fUrl'))opts.url=v('fUrl');
-  if(fam==='stream'){if(opts.host){opts.bootstrap_servers=opts.host;delete opts.host}
-    if(opts.user){opts.sasl_username=opts.user;delete opts.user}}
-  if(v('fPw'))secrets[fam==='search'?'api_key':(fam==='stream'?'sasl_password':(k==='databricks'?'token':'password'))]=v('fPw');
+  var sh=shared(k);
+  if(fam==='stream'){if(opts.host){var hv=opts.host;delete opts.host;opts[sh.servers]=hv}
+    if(opts.user){var uv=opts.user;delete opts.user;opts[sh.user]=uv}}
+  if(v('fPw'))secrets[fam==='search'?'api_key':(fam==='stream'?sh.password:(k==='databricks'?'token':'password'))]=v('fPw');
   if(fam==='stream')brokerCollect(k,opts,secrets);
   var d={id:v('fId'),kind:k,title:v('fTitle'),description:v('fDesc'),enabled:document.getElementById('fEnabled').checked,options:opts,secrets:secrets,
     limits:{},allow:{schemas:list(v('fSchemas')),tables:list(v('fTables')),deny_tables:list(v('fDeny'))},masking:[],
@@ -328,7 +331,8 @@ function formData(){
 }
 function msg(t,ok){var m=document.getElementById('formMsg');m.className='small mt-2 '+(ok?'text-success':'cx-err');m.textContent=t}
 function testConn(){var d;try{d=formData()}catch(e){return msg(e.message,false)}msg(_t('Connecting…'),true);
-  api('POST','/api/connectors/test',d).then(function(r){msg(_t('Connected: %(version)s · %(n)s allowed table(s) · %(ms)s ms',{version:r.server_version,n:r.tables,ms:r.ms}),true)}).catch(function(e){msg(e.message,false)})}
+  api('POST','/api/connectors/test',d).then(function(r){var n=[r.tables,r.topics,r.destinations].filter(function(x){return x!=null})[0];
+    msg(_t('Connected: %(version)s · %(n)s allowed table(s) · %(ms)s ms',{version:r.server_version||r.server||r.kind,n:n==null?'?':n,ms:r.ms})+(r.warning?' · '+r.warning:''),true)}).catch(function(e){msg(e.message,false)})}
 function saveConn(){var d;try{d=formData()}catch(e){return msg(e.message,false)}
   if(!editing)d.create=true;
   api('POST','/api/connectors',d).then(function(r){msg(r.message+((r.warnings||[]).length?' · '+r.warnings.join('; '):''),true);hideForm();load()}).catch(function(e){msg(e.message,false)})}
@@ -343,9 +347,10 @@ function editConn(id){
     var set=function(i,x){document.getElementById(i).value=(x==null?'':x)};
     var o=Object.assign({},d.options||{}), s=Object.assign({},d.secrets||{});
     set('fId',d.id);document.getElementById('fId').disabled=true;set('fKind',d.kind);set('fTitle',d.title);set('fDesc',d.description);
-    if(family(d.kind)==='stream'){o.host=o.bootstrap_servers;o.user=o.sasl_username;delete o.bootstrap_servers;delete o.sasl_username}
+    var sh=shared(d.kind);
+    if(family(d.kind)==='stream'){var hv=o[sh.servers],uv=o[sh.user];delete o[sh.servers];delete o[sh.user];o.host=Array.isArray(hv)?hv.join(', '):hv;o.user=uv}
     ['host','port','database','user','path','url'].forEach(function(k,i){set(['fHost','fPort','fDb','fUser','fPath','fUrl'][i],o[k]);delete o[k]});
-    var pk=family(d.kind)==='search'?'api_key':(family(d.kind)==='stream'?'sasl_password':(d.kind==='databricks'?'token':'password'));set('fPw',s[pk]);delete s[pk];
+    var pk=family(d.kind)==='search'?'api_key':(family(d.kind)==='stream'?sh.password:(d.kind==='databricks'?'token':'password'));set('fPw',s[pk]);delete s[pk];
     if(family(d.kind)==='stream')brokerFill(d.kind,o,s);
     set('fOpts',Object.keys(o).length?JSON.stringify(o):'');set('fSecrets',Object.keys(s).length?JSON.stringify(s):'');
     var l=d.limits||{};set('fRows',l.max_rows);set('fBytes',l.max_bytes);set('fTimeout',l.timeout_seconds);set('fCache',d.cache_ttl||'');

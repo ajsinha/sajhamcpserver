@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: SAJHA MCP Server console VERSION\n"
 "Report-Msgid-Bugs-To: ajsinha@gmail.com\n"
-"POT-Creation-Date: 2026-12-01 09:18-0500\n"
+"POT-Creation-Date: 2026-12-01 09:53-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2081,7 +2081,7 @@ msgstr ""
 #. page script
 #: sajha/web/static/js/credfile.js:53 sajha/web/static/js/workflows.js:316
 #: sajha/web/templates/admin/connections.html:90 sajha/web/templates/admin/sajhanet_keys.html:47
-#: sajha/web/templates/admin/streams_topics.html:14 sajha/web/templates/admin/streams_topics.html:28
+#: sajha/web/templates/admin/streams_topics.html:14 sajha/web/templates/admin/streams_topics.html:30
 #: sajha/web/templates/help/help_tools.html:42 sajha/web/templates/net/_instance_admin.html:43
 msgid "enabled"
 msgstr ""
@@ -2357,7 +2357,7 @@ msgid "The workflow's steps and their dependencies"
 msgstr ""
 
 #: sajha/web/templates/admin/connectors.html:125 sajha/web/templates/admin/credential_file.html:52
-#: sajha/web/templates/admin/federation.html:162 sajha/web/templates/admin/streams_topics.html:43
+#: sajha/web/templates/admin/federation.html:162 sajha/web/templates/admin/streams_topics.html:45
 #: sajha/web/templates/ai/ai_settings.html:167 sajha/web/templates/composite/builder.html:76
 #: sajha/web/templates/playground/playground.html:64 sajha/web/templates/workflows/workflows.html:142
 msgid "Save"
@@ -2371,7 +2371,7 @@ msgstr ""
 #: sajha/web/static/js/workflows.js:318 sajha/web/templates/admin/admin_tools.html:125
 #: sajha/web/templates/admin/admin_tools.html:347 sajha/web/templates/admin/admin_users.html:165
 #: sajha/web/templates/admin/apikeys_list.html:89 sajha/web/templates/admin/apikeys_view.html:58
-#: sajha/web/templates/admin/federation.html:261 sajha/web/templates/admin/streams_topics.html:33
+#: sajha/web/templates/admin/federation.html:261 sajha/web/templates/admin/streams_topics.html:35
 #: sajha/web/templates/workflows/workflows.html:145
 msgid "Disable"
 msgstr ""
@@ -5396,7 +5396,7 @@ msgstr ""
 #: sajha/web/static/js/credfile.js:53 sajha/web/static/js/workflows.js:306
 #: sajha/web/static/js/workflows.js:316 sajha/web/templates/admin/connectors.html:168
 #: sajha/web/templates/admin/policies.html:51 sajha/web/templates/admin/sajhanet_keys.html:47
-#: sajha/web/templates/admin/streams_topics.html:14 sajha/web/templates/admin/streams_topics.html:28
+#: sajha/web/templates/admin/streams_topics.html:14 sajha/web/templates/admin/streams_topics.html:30
 #: sajha/web/templates/admin/studio/studio_llm.html:660 sajha/web/templates/net/_instance_admin.html:43
 msgid "disabled"
 msgstr ""
@@ -5429,7 +5429,7 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_olap.html:323
 #: sajha/web/templates/admin/studio/studio_olap.html:359
 #: sajha/web/templates/admin/studio/studio_olap.html:397
-#: sajha/web/templates/admin/studio/studio_stream.html:461
+#: sajha/web/templates/admin/studio/studio_stream.html:462
 #: sajha/web/templates/net/_instance_admin.html:51
 msgid "Remove"
 msgstr ""
@@ -6650,7 +6650,7 @@ msgstr ""
 #: sajha/web/static/js/workflows.js:318 sajha/web/templates/admin/admin_tools.html:130
 #: sajha/web/templates/admin/admin_tools.html:350 sajha/web/templates/admin/admin_users.html:170
 #: sajha/web/templates/admin/apikeys_list.html:89 sajha/web/templates/admin/apikeys_view.html:58
-#: sajha/web/templates/admin/streams_topics.html:33 sajha/web/templates/admin/streams_topics.html:61
+#: sajha/web/templates/admin/streams_topics.html:35 sajha/web/templates/admin/streams_topics.html:63
 #: sajha/web/templates/tools/tool_execute.html:194
 msgid "Enable"
 msgstr ""
@@ -7700,7 +7700,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/connectors.html:41 sajha/web/templates/admin/connectors.html:64
-#: sajha/web/templates/admin/connectors.html:335
+#: sajha/web/templates/admin/connectors.html:339
 msgid "Add connection"
 msgstr ""
 
@@ -10607,7 +10607,7 @@ msgid "Open notices"
 msgstr ""
 
 #: sajha/web/templates/admin/streams_overview.html:37 sajha/web/templates/admin/streams_topics.html:19
-#: sajha/web/templates/admin/streams_topics.html:59
+#: sajha/web/templates/admin/streams_topics.html:61
 msgid "Topic"
 msgstr ""
 
@@ -10865,92 +10865,101 @@ msgid "lag by partition:"
 msgstr ""
 
 #: sajha/web/templates/admin/streams_topics.html:27
+msgid "selector:"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:28
+#, python-format
+msgid "queue depth at the last browse: %(n)s"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_topics.html:29
 msgid "decode failures"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:29
+#: sajha/web/templates/admin/streams_topics.html:31
 msgid "materialized"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:29
+#: sajha/web/templates/admin/streams_topics.html:31
 msgid "peek"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:30
+#: sajha/web/templates/admin/streams_topics.html:32
 #, python-format
 msgid "%(e)s events, %(a)s s"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:30
+#: sajha/web/templates/admin/streams_topics.html:32
 #, python-format
 msgid "idle TTL %(i)s s"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:31
+#: sajha/web/templates/admin/streams_topics.html:33
 #, python-format
 msgid "in %(n)s live"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:35
+#: sajha/web/templates/admin/streams_topics.html:37
 #, python-format
 msgid ""
 "Materialize %(t)s? Its source will run with no reader and its data is then read once with the "
 "service identity; who sees it is decided by SAJHA roles and policy."
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:35
+#: sajha/web/templates/admin/streams_topics.html:37
 msgid "Stop materializing"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:35
+#: sajha/web/templates/admin/streams_topics.html:37
 msgid "Materialize"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:36
+#: sajha/web/templates/admin/streams_topics.html:38
 #, python-format
 msgid "Delete every retained event of %(t)s? Readers get a gap."
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:36
+#: sajha/web/templates/admin/streams_topics.html:38
 msgid "Purge"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:38
+#: sajha/web/templates/admin/streams_topics.html:40
 msgid "Retention and TTL"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:40
+#: sajha/web/templates/admin/streams_topics.html:42
 msgid "Max events"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:41
+#: sajha/web/templates/admin/streams_topics.html:43
 msgid "Max age (s)"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:42
+#: sajha/web/templates/admin/streams_topics.html:44
 msgid "Idle TTL (s)"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:46
+#: sajha/web/templates/admin/streams_topics.html:48
 msgid "No topics yet."
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:54
+#: sajha/web/templates/admin/streams_topics.html:56
 msgid "Enable a topic by name"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:56
+#: sajha/web/templates/admin/streams_topics.html:58
 msgid ""
 "These streaming tools name one topic per argument value (a broker connection names its topics "
 "<connection>/<topic>). Enable a topic by its full name; a broker topic must also be in the "
 "connection's allowlist."
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:57
+#: sajha/web/templates/admin/streams_topics.html:59
 msgid "connection"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_topics.html:74
+#: sajha/web/templates/admin/streams_topics.html:76
 msgid "Name a topic"
 msgstr ""
 
@@ -20121,7 +20130,7 @@ msgid "Nothing new to anchor since the last anchor."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:145 sajha/web/templates/admin/connectors.html:301
+#: sajha/web/templates/admin/connectors.html:145 sajha/web/templates/admin/connectors.html:303
 msgid ": not valid JSON"
 msgstr ""
 
@@ -20309,60 +20318,50 @@ msgid "Saving…"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:265
-msgid "Bootstrap servers"
-msgstr ""
-
-#. page script
-#: sajha/web/templates/admin/connectors.html:265
-msgid "SASL user"
-msgstr ""
-
-#. page script
 #: sajha/web/templates/admin/connectors.html:266
 msgid "Allowed topics (globs)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:280
+#: sajha/web/templates/admin/connectors.html:282
 #, python-format
 msgid "%(kind)s options (from its driver)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:287
+#: sajha/web/templates/admin/connectors.html:289
 msgid "(not set)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:287
+#: sajha/web/templates/admin/connectors.html:289
 #, python-format
 msgid "(default: %(d)s)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:289
+#: sajha/web/templates/admin/connectors.html:291
 msgid "secret reference"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:292
+#: sajha/web/templates/admin/connectors.html:294
 msgid "Profiles:"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:330 sajha/web/templates/admin/federation.html:305
+#: sajha/web/templates/admin/connectors.html:333 sajha/web/templates/admin/federation.html:305
 msgid "Connecting…"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:331
+#: sajha/web/templates/admin/connectors.html:335
 #, python-format
 msgid "Connected: %(version)s · %(n)s allowed table(s) · %(ms)s ms"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/connectors.html:342
+#: sajha/web/templates/admin/connectors.html:346
 msgid "Edit connection "
 msgstr ""
 
@@ -22117,7 +22116,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/studio/studio_stream.html:290
-#: sajha/web/templates/admin/studio/studio_stream.html:298
+#: sajha/web/templates/admin/studio/studio_stream.html:299
 msgid "Choose a connection"
 msgstr ""
 
@@ -22127,43 +22126,44 @@ msgid "No SQL connection in Data Connectors"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_stream.html:298
-msgid "No kafka connection in Data Connectors"
+#: sajha/web/templates/admin/studio/studio_stream.html:299
+#, python-format
+msgid "No %(kind)s connection in Data Connectors"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_stream.html:323
-#: sajha/web/templates/admin/studio/studio_stream.html:360
+#: sajha/web/templates/admin/studio/studio_stream.html:324
+#: sajha/web/templates/admin/studio/studio_stream.html:361
 msgid "Choose a tool first."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_stream.html:361
+#: sajha/web/templates/admin/studio/studio_stream.html:362
 msgid "This tool takes no arguments."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_stream.html:441
+#: sajha/web/templates/admin/studio/studio_stream.html:442
 msgid "off here"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_stream.html:450
+#: sajha/web/templates/admin/studio/studio_stream.html:451
 msgid "automatic (state when keyed, else digest)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_stream.html:457
+#: sajha/web/templates/admin/studio/studio_stream.html:458
 msgid "Field path"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_stream.html:459
+#: sajha/web/templates/admin/studio/studio_stream.html:460
 msgid "Aggregates"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_stream.html:535
+#: sajha/web/templates/admin/studio/studio_stream.html:536
 msgid "The config is valid. Review it, tick the box and deploy."
 msgstr ""
 

@@ -294,9 +294,10 @@ Guide: docs/studio/MCP Studio Stream Tool Creator Guide.md; design: docs/archite
             input = el('input', {id, 'class': 'form-control st-code', list: id + '_list', autocomplete: 'off', placeholder: 'schema.table'});
             wrap.appendChild(el('datalist', {id: id + '_list'}));
         } else if (f.type === 'connection') {
+            const conns = OPT.connections.filter(c => !f.connector_kind || c.kind === f.connector_kind);
             input = el('select', {id, 'class': 'form-select'});
-            input.appendChild(el('option', {value: ''}, OPT.connections.length ? _t('Choose a connection') : _t('No kafka connection in Data Connectors')));
-            OPT.connections.forEach(c => input.appendChild(el('option', {value: c.id}, c.label + ' (' + c.id + ')')));
+            input.appendChild(el('option', {value: ''}, conns.length ? _t('Choose a connection') : _t('No %(kind)s connection in Data Connectors', {kind: f.connector_kind || ''})));
+            conns.forEach(c => input.appendChild(el('option', {value: c.id}, c.label + ' (' + c.id + ')')));
             input.addEventListener('change', async () => { await loadTopics(input.value); schedule(); });
         } else if (f.type === 'broker_topic') {
             input = el('input', {id, 'class': 'form-control st-code', list: id + '_list', autocomplete: 'off'});

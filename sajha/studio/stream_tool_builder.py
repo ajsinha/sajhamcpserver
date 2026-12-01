@@ -140,29 +140,34 @@ def tool_detail(name: str, auth: Any = None, registry=None) -> Dict[str, Any]:
             'open_world': ann.get('openWorldHint', True) is not False}
 
 
-def kafka_connections(auth: Any = None) -> List[Dict[str, Any]]:
-    """Enabled kafka connections of Data Connectors, with the literal topics their allowlist names."""
+def broker_connections(auth: Any = None) -> List[Dict[str, Any]]:
+    """Enabled broker connections of Data Connectors (every kind of the stream family: kafka, activemq, a
+    plugin's), each with its kind and the literal topics its allowlist names."""
     out = []
     try:
         from sajha.connectors import store
         for cid in store.ids():
             conn, _ = store.get(cid)
-            if conn is None or conn.kind != 'kafka' or not conn.enabled:
+            if conn is None or conn.family != 'stream' or not conn.enabled:
                 continue
             if auth is not None and not getattr(auth, 'is_admin', False) and not auth.has_tool_access(f'{cid}__stream'):
                 continue
             literal = [t for t in conn.allow_tables if not any(ch in t for ch in '*?[') and conn.topic_allowed(t)]
-            out.append({'id': cid, 'label': conn.label, 'allow': list(conn.allow_tables), 'topics': literal})
+            out.append({'id': cid, 'kind': conn.kind, 'label': conn.label, 'allow': list(conn.allow_tables),
+                        'topics': literal})
     except Exception as e:
         logger.debug(f'stream creator: connections unavailable: {e}')
     return out
 
 
+kafka_connections = broker_connections      # the name before other broker kinds
+
+
 def broker_topics(cid: str, auth: Any = None) -> Dict[str, Any]:
-    """The topics a kafka connection's allowlist lets through, from the broker when it answers."""
-    conn = next((c for c in kafka_connections(auth) if c['id'] == cid), None)
+    """The topics a broker connection's allowlist lets through, from the broker when it answers."""
+    conn = next((c for c in broker_connections(auth) if c['id'] == cid), None)
     if conn is None:
-        raise BuildError(f'{cid} is not a kafka connection you may use', 404)
+        raise BuildError(f'{cid} is not a broker connection you may use', 404)
     try:
         from sajha.connectors import broker, store
         listed = broker.list_topics(store.get(cid)[0])
@@ -171,6 +176,24 @@ def broker_topics(cid: str, auth: Any = None) -> Dict[str, Any]:
         return {'connection': cid, 'topics': conn['topics'], 'from': 'allowlist',
                 'note': f'the broker did not answer ({e.__class__.__name__}); these are the names the allowlist '
                         'spells out'}
+
+
+def _is_broker_kind(kind: Any) -> bool:
+    try:
+        from sajha.streams.brokers import driver_class
+        return bool(kind) and driver_class(str(kind)) is not None
+    except Exception:
+        return kind == 'kafka'
+
+
+def _broker_topic_allowed(conn: Any, topic: Any) -> bool:
+    """The allowlist check the source makes: on the driver's allowlist name (``queue/x`` for ActiveMQ)."""
+    try:
+        from sajha.streams.brokers import driver
+        drv = driver(conn.kind)
+        return conn.topic_allowed(drv.allowlist_name(drv.destination(str(topic))))
+    except Exception:
+        return conn.topic_allowed(str(topic))
 
 
 def sql_connections(auth: Any = None) -> List[Dict[str, Any]]:
@@ -223,7 +246,7 @@ def options(auth: Any = None, registry=None) -> Dict[str, Any]:
     return {
         'kinds': source_kinds(),
         'tools': pollable_tools(auth, registry),
-        'connections': kafka_connections(auth),
+        'connections': broker_connections(auth),
         'sql_connections': sql_connections(auth),
         'resources': proxied_resources(),
         'modes': list(MODES), 'modes_on': {m: bool(st.get(f'modes.{m}')) for m in MODES},
@@ -441,20 +464,20 @@ def _input_checks(config: Dict[str, Any], form: Dict[str, Any], auth: Any, reg: 
                                                 '(streams.sources.poll.min_interval_seconds)')
         except Exception:
             pass
-    elif kind == 'kafka' and src.get('connection'):
+    elif _is_broker_kind(kind) and src.get('connection'):
         from sajha.connectors import store
         conn, err = store.get(str(src['connection']))
         if conn is None:
             add('source.connection', err or f'no connection {src["connection"]}')
-        elif conn.kind != 'kafka':
-            add('source.connection', f'{conn.id} is not a kafka connection')
+        elif conn.kind != kind:
+            add('source.connection', f'{conn.id} is not a {kind} connection')
         elif not conn.enabled:
             add('source.connection', f'{conn.id} is disabled')
         elif auth is not None and not is_admin and not auth.has_tool_access(f'{conn.id}__stream'):
             add('source.connection', f'you may not read {conn.id} ({conn.id}__stream)')
         elif not src.get('topic'):
             add('source.topic', 'choose a broker topic')
-        elif not conn.topic_allowed(src['topic']):
+        elif not _broker_topic_allowed(conn, src['topic']):
             add('source.topic', f'topic {src["topic"]} is not in the allowlist of connection {conn.id}')
     elif kind == 'change_feed' and src.get('connection'):
         from sajha.connectors import engine, store

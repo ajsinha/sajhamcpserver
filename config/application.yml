@@ -952,6 +952,7 @@ streams:
     internal: {enabled: true}      # SAJHA's own events
     poll: {enabled: true, min_interval_seconds: 5}   # any request/response tool, polled
     kafka: {enabled: false}        # Kafka connections in Data Connectors (pip install confluent-kafka)
+    activemq: {enabled: false}     # ActiveMQ Classic and Artemis connections (pip install stomp.py python-qpid-proton)
     pulsar: {enabled: false}
     federated: {enabled: false}
     change_feed: {enabled: true, min_interval_seconds: 5}   # a SQL connection's table, by high-water mark

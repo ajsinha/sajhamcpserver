@@ -62,8 +62,8 @@ OUTPUTS = {
     'list_collections': (['connection', 'collections'], {'collections': _ARR}),
     'stream': ([], {}),
     'list_topics': (['connection', 'topics'], {'topics': _ARR, 'count': {'type': 'integer'}}),
-    'describe_topic': (['connection', 'topic', 'partitions'], {'topic': {'type': 'string'}, 'partitions': _ARR,
-                                                               'messages': {'type': 'integer'}}),
+    'describe_topic': (['connection', 'topic'], {'topic': {'type': 'string'}, 'partitions': _ARR,
+                                                  'messages': {'type': 'integer'}}),
     'describe_collection': (['connection', 'collection'], {'collection': {'type': 'string'}}),
 }
 
@@ -241,31 +241,39 @@ def _view_details(conn: Connection) -> Tuple[Dict[str, Dict[str, Any]], List[str
 def _stream_tools(conn: Connection) -> Dict[str, Dict[str, Any]]:
     """A broker connection: list and describe its topics, and a streaming tool over one topic
     (docs/architecture/Streaming Tools.md §8). The streaming tool is an ordinary streaming tool config:
-    the registry admits it only while streams and streams.sources.<kind> (kafka) are on."""
+    the registry admits it only while streams and streams.sources.<kind> (kafka, activemq) are on."""
     p = conn.id
     out: Dict[str, Dict[str, Any]] = {}
+    amq = conn.kind == 'activemq'      # topics and queues (topic/<name>, queue/<name>), browsed, never consumed
+    listed = ('with their type (topic or queue) and, when the connection has a management endpoint, depth and '
+              'consumer counts' if amq else 'with their partition counts')
+    described = ('its type, depth (a queue: the messages waiting) and consumer and enqueue counts' if amq else
+                 'partitions with their low and high offsets, the message count')
+    fields = 'key, value, message_id, timestamp, headers' if amq else 'key, value, partition, offset, timestamp'
+    untouched = ('nothing is consumed or acknowledged; a queue is browsed' if amq else 'nothing is committed')
+    topic_help = (f'From {p}__list_topics: topic/<name> or queue/<name>.' if amq else f'From {p}__list_topics.')
     if conn.tool_enabled('list_tables'):
         out[f'{p}__list_topics'] = _base(
             conn, f'{p}__list_topics', 'list_topics', f'{conn.label}: list topics',
-            f'List the topics you may read in {_about(conn)}, with their partition counts. Start here; then '
+            f'List the topics you may read in {_about(conn)}, {listed}. Start here; then '
             f'{p}__describe_topic, then {p}__stream to read one.',
             {'type': 'object', 'additionalProperties': False, 'properties': {
                 'pattern': {'type': 'string', 'maxLength': 200, 'description': 'A glob over topic names.'}}})
     if conn.tool_enabled('describe_table'):
         out[f'{p}__describe_topic'] = _base(
             conn, f'{p}__describe_topic', 'describe_topic', f'{conn.label}: describe a topic',
-            f'Describe one topic of {conn.label}: partitions with their low and high offsets, the message count, '
+            f'Describe one topic of {conn.label}: {described}, '
             f'and whether its stream is enabled and materialized.',
             {'type': 'object', 'additionalProperties': False, 'required': ['topic'], 'properties': {
-                'topic': {'type': 'string', 'maxLength': 249, 'description': f'From {p}__list_topics.'}}})
+                'topic': {'type': 'string', 'maxLength': 249, 'description': topic_help}}})
     if conn.tool_enabled('stream'):
         cfg = _base(conn, f'{p}__stream', 'stream', f'{conn.label}: stream a topic',
-                    f'Open a stream over one topic of {_about(conn)} (read-only: nothing is committed). Returns '
+                    f'Open a stream over one topic of {_about(conn)} (read-only: {untouched}). Returns '
                     f'stream_id, cursor and a first result: rows (state: the latest message per key), a digest, or '
-                    f'events (key, value, partition, offset, timestamp). Read more with sajha_stream_read; close '
+                    f'events ({fields}). Read more with sajha_stream_read; close '
                     f'with sajha_stream_close. Find topics with {p}__list_topics.',
                     {'type': 'object', 'required': ['topic'], 'properties': {
-                        'topic': {'type': 'string', 'maxLength': 249, 'description': f'From {p}__list_topics.'}}})
+                        'topic': {'type': 'string', 'maxLength': 249, 'description': topic_help}}})
         cfg['implementation'] = 'sajha.streams.tool.StreamingTool'
         cfg.pop('outputSchema', None)
         cfg.pop('cache_ttl', None)

@@ -10,7 +10,7 @@ are on (``streams.enabled``) and ``streams.studio.enabled`` allows it; otherwise
   GET  /api/studio/stream/options              source kinds (from the registry) and their forms, tools,
                                                connections, resources, modes, ceilings
   GET  /api/studio/stream/tools/{name}         a tool to poll: its input properties and output list paths
-  GET  /api/studio/stream/topics?connection=   a kafka connection's allowed topics
+  GET  /api/studio/stream/topics?connection=   a broker connection's allowed topics
   GET  /api/studio/stream/tables?connection=   a SQL connection's allowed tables (a change feed)
   POST /admin/studio/stream/build              {form} -> {config, check, hash, policy}
   POST /admin/studio/stream/deploy             {form, hash, approve} -> written into the folder and loaded

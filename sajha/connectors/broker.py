@@ -1,5 +1,5 @@
 """
-SAJHA MCP Server — Data Connectors: broker connections (the ``stream`` family: kind ``kafka``).
+SAJHA MCP Server — Data Connectors: broker connections (the ``stream`` family: kinds ``kafka``, ``activemq``).
 Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com
 
 What a broker connection offers (docs/architecture/Streaming Tools.md §8 and §16): the destinations
@@ -11,7 +11,7 @@ connection's field masking.
 
 Reading never changes the broker. Credentials come from secret references only. The connection's
 options are declared by its driver (``BrokerDriver.OPTIONS``; for Kafka see
-sajha/streams/brokers/kafka.py), which also checks them when the record is saved.
+sajha/streams/brokers/kafka.py, for ActiveMQ sajha/streams/brokers/activemq.py), which also checks them when the record is saved.
 
     allow:   topics (globs; nothing is exposed until named), deny_tables (globs to refuse)
     masking: [{column: <field glob or a.b path>, mode}] applied to every event value and its headers
@@ -57,13 +57,13 @@ def _stream_topic_name(conn: Connection, topic: str) -> str:
 
 
 def describe_topic(conn: Connection, topic: Any, tool: str = '') -> Dict[str, Any]:
-    if not isinstance(topic, str) or not conn.topic_allowed(topic):
-        raise BrokerError(f'topic {topic!r} is not one this connection offers (see {conn.id}__list_topics)')
     drv = _broker(conn)
     try:
-        dest = drv.destination(topic)
+        dest = drv.destination(topic) if isinstance(topic, str) else None
     except ValueError as e:
         raise BrokerError(str(e))
+    if dest is None or not conn.topic_allowed(drv.allowlist_name(dest)):
+        raise BrokerError(f'topic {topic!r} is not one this connection offers (see {conn.id}__list_topics)')
     described = drv.describe_destination(conn, dest)
     from sajha.streams import topics as stream_topics
     base = f'{conn.id}/{topic}'

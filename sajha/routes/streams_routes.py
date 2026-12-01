@@ -146,11 +146,14 @@ def topics_view() -> Dict[str, Any]:
         for t in svc.live_topics():
             r = rows.setdefault(t['base'], {'base': t['base'], 'tool': t.get('tool')})
             r['instances'] = r.get('instances', 0) + 1
-            h = t.get('health') or {}            # a broker source run here: its decoders and lag
+            h = t.get('health') or {}            # a broker source run here: its decoders, lag, selector, depth
             if h.get('decoders'):
                 r['decoders'] = h['decoders']
             if h.get('lag') is not None:
                 r['lag'] = h['lag']
+            for k in ('selector', 'depth'):    # a selector pushed to the broker; a browsed queue's depth
+                if h.get(k) is not None:
+                    r[k] = h[k]
             r['size'] = r.get('size', 0) + int(t.get('size') or 0)
             r['last_event'] = max(r.get('last_event') or 0, t.get('last_event') or 0) or None
             r['oldest'] = t.get('oldest') if not r.get('oldest') else min(r['oldest'], t.get('oldest') or r['oldest'])

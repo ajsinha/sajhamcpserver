@@ -17,7 +17,8 @@ Settings (``stream.source``)::
     {"type": "<kind>", "connection": "<id>", "topic": "<destination>"}       # one fixed destination
     optional: "start" (now | earliest | last:N | seconds:S | time:T), "value_decoders", "key_decoders",
               "json_lines", "protobuf_message_type", "protobuf_key_message_type", "selector",
-              "key_from" (header:<name> | field:<path>; default the message key)
+              "key_from" (header:<name> | field:<path>; default the message key); "selector" only for a
+              driver with server_side_filter, checked against its grammar when the tool is loaded
 """
 
 from __future__ import annotations
@@ -96,6 +97,8 @@ class BrokerSource(StreamSource):
         kf = settings.get('key_from')
         if kf and not (isinstance(kf, str) and kf.split(':', 1)[0] in ('key', 'header', 'field')):
             out.append('stream.source.key_from: key, header:<name> or field:<path>')
+        if settings.get('selector') not in (None, ''):
+            out += cls.check_selector(settings['selector'])
         overrides = {k: settings[k] for k in ('value_decoders', 'key_decoders') if settings.get(k)}
         if overrides:
             from sajha.streams.decoders import check_chain
@@ -103,6 +106,22 @@ class BrokerSource(StreamSource):
                 out += [p for p in check_chain(spec, {}, 'key' if k == 'key_decoders' else 'value',
                                                f'stream.source.{k}') if 'unknown decoder' in p or 'chain' in p]
         return out
+
+    @classmethod
+    def check_selector(cls, selector: Any) -> List[str]:
+        """A selector is configuration (never a tool argument): checked here, when the tool is loaded or
+        saved, against the driver's grammar; only a driver with ``server_side_filter`` takes one."""
+        try:
+            from sajha.streams.brokers import driver_class
+            drv = driver_class(cls.kind)
+        except Exception:
+            drv = None
+        if drv is None or not drv.CAPABILITIES.server_side_filter:
+            return [f'stream.source.selector: a {cls.kind or "broker"} source has no selectors']
+        if not isinstance(selector, str):
+            return ['stream.source.selector: a selector is text']
+        _, problems = drv.check_selector(selector)
+        return [f'stream.source.selector: {p}' for p in problems]
 
     # -- the connection and destination ----------------------------------------
 
@@ -167,25 +186,27 @@ class BrokerSource(StreamSource):
             dest = drv.destination(self.broker_topic())
         except ValueError as e:
             raise SourceError(str(e))
-        if not conn.topic_allowed(dest.name):
-            raise SourceError(f'topic {dest.name} is not in the allowlist of connection {conn.id}')
+        allow_name = drv.allowlist_name(dest)
+        if not conn.topic_allowed(allow_name):
+            raise SourceError(f'topic {allow_name} is not in the allowlist of connection {conn.id}')
         from sajha.streams.brokers.base import Reconnecting, Subscription
         from sajha.streams.brokers.decoding import decoding_for
         from sajha.streams.decoders import Chain
         from sajha.streams.decoders.registry import registry_for
-        value_spec, key_spec, dec_opts = decoding_for(conn.options, dest.name, self.settings)
+        value_spec, key_spec, dec_opts = decoding_for(conn.options, allow_name, self.settings)
         try:
             self._vchain, self._kchain = Chain(value_spec, dec_opts), Chain(key_spec, dec_opts)
         except ValueError as e:
             raise SourceError(f'decoders: {e}')
         self._dec_opts, self._registry = dec_opts, registry_for(conn)
         caps = drv.CAPABILITIES
+        self._keys_on = caps.keys
         self._headers_on = caps.headers and _switch('brokers.headers') and _opt_bool(drv, conn, 'headers', True)
         self._tombstones_on = caps.tombstones and _switch('brokers.tombstones') and _opt_bool(drv, conn, 'tombstones', True)
         sub = Subscription(destination=dest, start=self._start(drv, conn), position=dict(self.state),
                            selector=str(self.settings.get('selector') or ''),
                            materialized=bool(self.settings.get('_materialized')))
-        self._dest = dest
+        self._dest, self._allow_name = dest, allow_name
         self._reader = Reconnecting(lambda pos: drv.open(conn, replace(sub, position=pos)), position=dict(self.state))
         self._conn_obj = conn
         return self._reader, conn
@@ -242,11 +263,16 @@ class BrokerSource(StreamSource):
         elif kf.startswith('field:'):
             from sajha.streams import paths
             key = paths.get(v.value, kf[6:], None)
+        elif m.key is None and not getattr(self, '_keys_on', True):
+            key = m.message_id or None             # a broker without keys (ActiveMQ): the message id
         data: Dict[str, Any] = {'key': key, 'value': mask_event(conn, v.value)}
         if m.partition is not None:
             data['partition'], data['offset'] = m.partition, m.offset
         else:
             data['message_id'] = m.message_id
+        if m.destination and m.destination != getattr(self, '_allow_name', m.destination) \
+                and m.destination != getattr(getattr(self, '_dest', None), 'name', m.destination):
+            data['destination'] = m.destination      # a wildcard subscription: where this one came from
         data['timestamp'] = m.timestamp
         if hdrs and self._headers_on:
             data['headers'] = mask_event(conn, hdrs)
@@ -269,6 +295,9 @@ class BrokerSource(StreamSource):
                 out['lag'] = rh['lag']
             out['decoders'] = {'value': list(self._vchain.names), 'key': list(self._kchain.names)}
             out['destination'] = str(self._dest)
+            for k in ('selector', 'depth'):          # a selector pushed to the broker; a browsed queue's depth
+                if rh.get(k) is not None:
+                    out[k] = rh[k]
         from sajha.streams.decoders import failures
         f = failures(self.topic.base)
         if f:
