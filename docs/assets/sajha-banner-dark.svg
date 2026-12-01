@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 128" width="640" height="128" role="img" aria-label="SAJHA MCP Server">
+  <!-- SAJHA banner (dark): the logo mark of sajha/web/static/favicon.svg with the name -->
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#A51C30"/>
+      <stop offset="100%" stop-color="#6E1120"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="24" fill="url(#bg)"/>
+  <g transform="translate(22 21) scale(3.5)" fill="none" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <line x1="12" y1="8.2" x2="6.4" y2="15.6"/>
+    <line x1="12" y1="8.2" x2="17.6" y2="15.6"/>
+    <line x1="8.2" y1="19" x2="15.8" y2="19"/>
+    <circle cx="12" cy="5.4" r="3.1"/>
+    <circle cx="5" cy="19" r="3.1"/>
+    <circle cx="19" cy="19" r="3.1"/>
+  </g>
+  <text x="148" y="74" fill="#F0F6FC" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="58" font-weight="700" letter-spacing="4">SAJHA</text>
+  <text x="151" y="104" fill="#9198A1" font-family="'Segoe UI', 'Helvetica Neue', Arial, sans-serif" font-size="19" letter-spacing="0.5">MCP Server · one shared, governed tool catalog</text>
+</svg>

@@ -53,6 +53,16 @@ def pytest_configure(config):
     config.addinivalue_line('markers', 'failure: failure tests (state store lost, worker killed, upstream broken)')
 
 
+@pytest.fixture(scope='session', autouse=True)
+def _pytest_temp_before_any_app(tmp_path_factory):
+    """Safety net for test order: pytest picks its temp folder the first time a test asks for one,
+    and an app's start-up points ``tempfile.tempdir`` and ``TMPDIR`` at SAJHA's temp folder
+    (``sajha/core/paths.py::apply_tmp_dir``) for the rest of the process. Picked after that, every
+    ``tmp_path`` would sit inside SAJHA's temp folder, which the container mount check refuses
+    (tests/test_federation_container.py). Pick it now, before any test starts an app."""
+    tmp_path_factory.getbasetemp()
+
+
 @pytest.fixture(autouse=True)
 def _keep_the_database_engine():
     """Safety net for test order: a test that clears or re-points the process-wide database

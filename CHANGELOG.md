@@ -2,7 +2,44 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
-## Unreleased
+## v8.21.0 (November 2026) — A2A push and streaming, the Stream creator
+
+### Added
+
+- **A2A push notifications** (Roadmap L64; off by default: `a2a.push.enabled`): `tasks/pushNotificationConfig/set`,
+  `get`, `list` and `delete` on `POST /a2a`, and `capabilities.pushNotifications` in the agent card. On each task
+  state change SAJHA POSTs the task to the caller's URL with the caller's token (`X-A2A-Notification-Token`),
+  optional Bearer or Basic authentication, and a `sha256=` HMAC in `X-Sajha-Signature` over the timestamp and
+  body (the signing workflow webhooks use). Delivery runs off the request path, retries network errors, 408, 429
+  and 5xx with exponential backoff, audits every attempt and counts them in two metrics; the URL passes the
+  outbound guard and private addresses are refused unless `a2a.push.allow_private_networks` is on. Configs live
+  in the state store, each visible only to the caller that set it. The client SDK's A2A client sets, reads and
+  deletes push configs and verifies a received notification's signature.
+- **A2A streaming** (on by default: `a2a.streaming.enabled`): `message/stream` answers with server-sent events
+  (the task, `working` status updates from tool progress, artifact updates, a final status), with keep-alive
+  comments (`a2a.streaming.keepalive_seconds`) and a lifetime cap (`a2a.streaming.max_stream_seconds`), counted
+  against `mcp.subscriptions.max_streams`; `tasks/resubscribe` re-attaches to a running task from any worker,
+  through the state store and the change bus. The client SDK iterates both.
+- **Watches as A2A tasks:** `sajha_stream_watch` run through `/a2a` keeps its task `working`; the first fire adds
+  a "watch fire" artifact, completes the task, and is streamed and pushed; `tasks/cancel` deletes the watch.
+- **The Stream creator** in MCP Studio (`/studio/stream`; permission `studio:stream`; switch
+  `streams.studio.enabled`, shown only when streams are on): a streaming tool from a form, with no code. The source
+  kinds come from the source registry, each declaring its own form fields, so a plug-in source appears without
+  changing the creator (one without form fields takes its settings as JSON): `poll` over a tool the author may
+  call, with paths offered from its output schema; `kafka` over a topic of a Data Connectors connection, within its
+  allowlist; `internal`; `federated`. Validation is the loader's and lint's own (`validate_block`, `lint_tool`,
+  the gate, the retention ceilings), shown per field. Deploying uses Describe a tool's gate: explicit approval,
+  the hash of the reviewed config, and the policy engine's `studio.deploy`. Guide:
+  [MCP Studio Stream Tool Creator Guide](docs/studio/MCP%20Studio%20Stream%20Tool%20Creator%20Guide.md); Tutorial 55
+  step 10.
+- A Kafka stream tool may name a fixed topic (`stream.source.topic`); `stream.default_mode` names the mode a
+  stream opens in, and an empty `modes` list is refused.
+
+### Changed
+
+- **A2A follows version 0.3.0**, declared as `protocolVersion` in the agent card: `message/send` (the older
+  `tasks/send`, `sessionId` and parts with `type` still work), `tasks/get`, `tasks/cancel`. The cancelled state
+  is now spelled `canceled`, as the specification has it; a client that compared against `cancelled` must change.
 
 ### Documentation
 

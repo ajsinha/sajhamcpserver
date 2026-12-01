@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/sajha-banner-dark.svg">
+    <img src="docs/assets/sajha-banner-light.svg" alt="SAJHA MCP Server" width="480">
+  </picture>
+</p>
+
 # SAJHA MCP Server
 
 **SAJHA** (साझा, "shared") is a [Model Context Protocol](https://modelcontextprotocol.io)
