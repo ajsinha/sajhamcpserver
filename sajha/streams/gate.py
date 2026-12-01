@@ -11,9 +11,10 @@ streaming service.
 States (:func:`status`):
 
 * ``off``          ``streams.enabled`` is false: no streaming tool, no shared stream tool.
-* ``unavailable``  enabled, but it cannot work here (the ``database`` state backend, or the
-                   ``redis`` backend without ``streams.cursor_secret``): only the two discovery
-                   tools are registered and they answer with the reason; a system notice says why.
+* ``unavailable``  enabled, but it cannot work here (a state backend without an event log, such
+                   as ``database`` on PostgreSQL before the operator applied the log tables, or a
+                   shared backend without ``streams.cursor_secret``): only the two discovery tools
+                   are registered and they answer with the reason; a system notice says why.
 * ``on``           everything its feature switches allow.
 """
 
@@ -44,9 +45,9 @@ def status() -> Dict[str, Any]:
         return {'state': 'unavailable', 'reason': f'the state store is not available: {e}',
                 'notice': NOTICE_BACKEND, 'backend': None, 'per_process': None}
     if not supports:
+        why = getattr(store, 'log_unavailable_reason', '') or 'it has no stream event log'
         return {'state': 'unavailable', 'notice': NOTICE_BACKEND, 'backend': backend, 'per_process': None,
-                'reason': (f'state.backend is {backend!r}, which has no stream event log; set state.backend: '
-                           'redis (or memory, on one worker) to use streaming tools')}
+                'reason': f'state.backend is {backend!r}: {why}'}
     if backend != 'memory' and not settings.configured('cursor_secret'):
         return {'state': 'unavailable', 'notice': NOTICE_SECRET, 'backend': backend, 'per_process': False,
                 'reason': (f'state.backend is {backend!r} but streams.cursor_secret is not set; every worker '

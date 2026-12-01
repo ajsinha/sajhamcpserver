@@ -124,8 +124,8 @@ export SAJHA_STATE_BACKEND=database
 python run_sajha_web.py --workers 4
 ```
 
-The `database` backend stores state in two tables, `sajha_state` and `sajha_state_events`,
-which it creates on first use. Pub/sub is a polled table, so the notification in step 5
+The `database` backend stores state in two tables, `sajha_state` and `sajha_state_events` (and
+stream event logs in two more), which it creates on first use on SQLite. Pub/sub is a polled table, so the notification in step 5
 arrives up to `state.database.poll_interval_ms` (500 ms by default) later. For several
 hosts, use PostgreSQL (`db.type: postgresql`) or Redis. SQLite cannot be shared across hosts.
 

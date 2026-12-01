@@ -53,8 +53,8 @@ done | docker exec -i kafka kafka-console-producer --bootstrap-server localhost:
 
 ### 2. Switch streams on, with Redis as the state store
 
-Streams are off by default and need the `memory` (one worker) or `redis` state backend. With
-`redis`, every worker must sign cursors with the same secret:
+Streams are off by default and run on any state backend: `memory` (one worker), `redis` or `database`. With
+a shared backend, every worker must sign cursors with the same secret:
 
 ```bash
 export SAJHA_STATE_BACKEND=redis
@@ -67,10 +67,12 @@ python run_sajha_web.py --workers 2
 ```
 
 `curl -s $SAJHA/health` now has `"streams": {"state": "available", "per_process": false, ...}`, and
-**Admin → Streams** shows the state `on` and the backend `redis`. Try it the wrong way once: with
-`SAJHA_STATE_BACKEND=database` SAJHA starts and works as before, the Streams pages say the backend
-has no event log, the notice `streams.backend_unsupported` is raised, and `/health` says
-`unavailable`. Put `redis` back.
+**Admin → Streams** shows the state `on` and the backend `redis`. Without Redis,
+`SAJHA_STATE_BACKEND=database` works too (the log is two tables of the schema file): the same
+steps run, and a read waiting on one worker for an event appended on another returns up to one
+`state.database.poll_interval_ms` later. Try it the wrong way once: unset
+`SAJHA_STREAMS_CURSOR_SECRET` and restart; SAJHA starts and works as before, the notice
+`streams.cursor_secret_missing` is raised, and `/health` says `unavailable`. Put the secret back.
 
 ### 3. Add the Kafka connection
 

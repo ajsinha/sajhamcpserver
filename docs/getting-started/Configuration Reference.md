@@ -142,9 +142,9 @@ per process, is in [Scaling and State](../architecture/Scaling%20and%20State.md)
 | `state.backend` | `memory` | `SAJHA_STATE_BACKEND` | `memory` (this process only), `redis` or `database`. Any other value stops start-up. With more than one worker, use `redis` or `database`; start-up logs a warning when it detects several workers (`WEB_CONCURRENCY`, `UVICORN_WORKERS`, `SAJHA_WORKERS` or `--workers`) on `memory`. A shared backend that does not answer at start-up stops start-up. |
 | `state.key_prefix` | `sajha:` | `SAJHA_STATE_KEY_PREFIX` | Prefix of every key and pub/sub channel, so several deployments can share one Redis or database. |
 | `state.redis.url` | `redis://localhost:6379/0` | `SAJHA_STATE_REDIS_URL` | Redis URL (`redis://`, `rediss://` for TLS, with `user:password@` when needed). Put a password in the env var, not in the YAML. Needs the optional `redis` package (`pip install "redis>=5"`). |
-| `state.database.url` | `""` | `SAJHA_STATE_DATABASE_URL` | SQLAlchemy URL for the `database` backend and the durable task store. Empty uses SAJHA's own database (`db.*`). The tables `sajha_state` and `sajha_state_events` are in the schema file; SAJHA creates them on first use on SQLite only, and on PostgreSQL a missing table stops start-up ([Database Setup](Database%20Setup.md)). |
+| `state.database.url` | `""` | `SAJHA_STATE_DATABASE_URL` | SQLAlchemy URL for the `database` backend and the durable task store. Empty uses SAJHA's own database (`db.*`). The tables `sajha_state` and `sajha_state_events` (and the stream event log tables `sajha_state_logs` and `sajha_state_log_events`) are in the schema file; SAJHA creates them on first use on SQLite only. On PostgreSQL a missing `sajha_state` or `sajha_state_events` stops start-up, and missing log tables keep only streaming tools off ([Database Setup](Database%20Setup.md)). |
 | `state.database.pool_size` | `3` (min 1) | `SAJHA_STATE_DATABASE_POOL_SIZE` | With `state.database.url` empty: the connections the store's own pool on SAJHA's database keeps (plus at most 2 overflow), apart from the request pool, so state calls made on the event loop never wait behind request threads. Ignored when SAJHA's database is an in-memory SQLite. [Scaling and State](../architecture/Scaling%20and%20State.md) §7. |
-| `state.database.poll_interval_ms` | `500` (min 50) | `SAJHA_STATE_DATABASE_POLL_INTERVAL_MS` | How often the `database` backend polls for pub/sub events, which bounds how late a change notification reaches another worker. |
+| `state.database.poll_interval_ms` | `500` (min 50) | `SAJHA_STATE_DATABASE_POLL_INTERVAL_MS` | How often the `database` backend polls for pub/sub events, which bounds how late a change notification, or the wake-up of a stream read waiting on another worker, reaches that worker. |
 | `state.tasks.durable` | `auto` | `SAJHA_STATE_TASKS_DURABLE` | `auto`, `true` or `false`. Durable MCP task records are kept in the database (`state.database.url`, or SAJHA's own), so they survive a restart and every worker sees them. `auto` turns it on for the `redis` and `database` backends. |
 
 ## auth
@@ -1053,14 +1053,15 @@ Reader: live `_get` through `sajha/streams/settings.py`, so `SAJHA_STREAMS_*` en
 variables override the YAML. Keys marked **restart** are read when the service starts. The
 Settings page (`/admin/streams/settings`) can switch a **switch** off, lower a **max** and raise a
 **min** at runtime, on every worker at once, and restore it; never beyond configuration (the
-configuration ceiling). Streams need `state.backend` `memory` (one worker) or `redis`; on
-`database` they stay off with a notice. Kafka connections are records in Data Connectors (kind
+configuration ceiling). Streams run on every `state.backend`: `memory` (one worker), `redis` or
+`database` (whose waiting reads on other workers wake up to one `state.database.poll_interval_ms`
+late); on `database` without the log tables they stay off with a notice. Kafka connections are records in Data Connectors (kind
 `kafka`). Design and behaviour: [Streaming Tools](../architecture/Streaming%20Tools.md).
 
 | Key | Default | Kind | Purpose |
 |-----|---------|------|---------|
 | `streams.enabled` | `false` | restart | Master switch. Off: no streaming tool, no `sajha_stream_*` tool, no service or thread; the pages say streams are off. |
-| `streams.cursor_secret` | `""` | restart | HMAC key of stream cursors; the same on every worker. Required with `state.backend: redis` (set `SAJHA_STREAMS_CURSOR_SECRET`, never in the file); with `memory` one is derived from the session secret. |
+| `streams.cursor_secret` | `""` | restart | HMAC key of stream cursors; the same on every worker. Required with `state.backend: redis` or `database` (set `SAJHA_STREAMS_CURSOR_SECRET`, never in the file); with `memory` one is derived from the session secret. |
 | `streams.records_dir` | `config/streams` | restart | Storage-backend folder of the topic records (`topics.json`) and the runtime overrides (`settings.json`). |
 | `streams.sources.internal.enabled` | `true` | switch (off at runtime) | The `internal` source kind (SAJHA's own change events). |
 | `streams.sources.poll.enabled` | `true` | switch (off at runtime) | The `poll` source kind (any request/response tool, polled). |

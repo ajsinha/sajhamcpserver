@@ -89,10 +89,14 @@ def test_a_new_feed_is_one_config_file(reg, monkeypatch):
     assert 'hazards_big_quakes_stream' not in r.tools
 
 
-def test_database_backend_keeps_only_discovery_tools(reg, monkeypatch, tmp_path):
+def test_database_without_log_tables_keeps_only_discovery_tools(reg, monkeypatch, tmp_path):
+    """The database backend has a log (L62) once its tables exist; on a database without them
+    (PostgreSQL before the operator applies the schema file) only the discovery tools remain."""
     cls, base = reg
     from sajha.core import state as state_mod
+    from sajha.core.state import database as dbmod
     from sajha.core.state.database import DatabaseStateStore
+    monkeypatch.setattr(dbmod, 'log_tables_missing', lambda engine: ['sajha_state_logs'])
     db = DatabaseStateStore(url=f'sqlite:///{tmp_path}/s.db')
     state_mod.set_state_store(db)
     monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'true')

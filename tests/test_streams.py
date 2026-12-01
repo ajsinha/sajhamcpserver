@@ -68,8 +68,8 @@ def shared(role):
                              'inputSchema': {'type': 'object', 'properties': {}}})
 
 
-@pytest.fixture(params=['memory', 'fakeredis'])
-def env(request, monkeypatch):
+@pytest.fixture(params=['memory', 'fakeredis', 'database', 'database_pg'])
+def env(request, monkeypatch, tmp_path):
     monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'true')
     monkeypatch.setenv('SAJHA_STREAMS_TOPICS_DEFAULT_ENABLED', 'true')
     monkeypatch.setenv('SAJHA_STREAMS_SOURCES_POLL_MIN_INTERVAL_SECONDS', '1')
@@ -82,7 +82,7 @@ def env(request, monkeypatch):
         store = MemoryStateStore(f't{uuid.uuid4().hex[:6]}:')
     else:
         from tests.test_state_store import _make
-        store = _make('fakeredis', None)
+        store = _make(request.param, str(tmp_path))     # database: SQLite in tmp_path (L62)
     from sajha.core import state as state_mod
     state_mod.set_state_store(store)
     FeedTool.items = [{'id': 'a', 'mag': 4.6, 'place': 'Chile', 't': 1}, {'id': 'b', 'mag': 5.2, 'place': 'Fiji', 't': 2}]
@@ -98,6 +98,9 @@ def env(request, monkeypatch):
     svc.shutdown()
     state_mod.set_state_store(None)
     cursors.reset_secret_cache()
+    if request.param.startswith('database'):
+        store.delete_prefix('')
+        store.close()
 
 
 # ── open / read / close ───────────────────────────────────────────────
@@ -329,13 +332,28 @@ def test_gate_states(monkeypatch):
     assert gate.refusal({'stream': {'shared': 'list_sources'}}) == 'streams.enabled is false'
     monkeypatch.setenv('SAJHA_STREAMS_ENABLED', 'true')
     import tempfile
+    from sajha.core.state import database as dbmod
     from sajha.core.state.database import DatabaseStateStore
     with tempfile.TemporaryDirectory() as tmp:
-        db = DatabaseStateStore(url=f'sqlite:///{tmp}/s.db')
+        db = DatabaseStateStore(url=f'sqlite:///{tmp}/s.db')     # the database backend has a log (L62)
+        state_mod.set_state_store(db)
+        monkeypatch.setenv('SAJHA_STREAMS_CURSOR_SECRET', 'test-secret')
+        try:
+            st = gate.status()
+            assert st['state'] == 'on' and st['backend'] == 'database' and st['per_process'] is False
+            monkeypatch.setenv('SAJHA_STREAMS_CURSOR_SECRET', '')
+            assert gate.status()['notice'] == gate.NOTICE_SECRET            # shared: needs the secret
+        finally:
+            state_mod.set_state_store(None)
+            db.close()
+        # a database whose schema predates the log tables (PostgreSQL before the operator applies them)
+        monkeypatch.setattr(dbmod, 'log_tables_missing', lambda engine: ['sajha_state_logs'])
+        db = DatabaseStateStore(url=f'sqlite:///{tmp}/s2.db')
         state_mod.set_state_store(db)
         try:
             st = gate.status()
             assert st['state'] == 'unavailable' and st['notice'] == gate.NOTICE_BACKEND
+            assert 'sajha_state_logs' in st['reason']
             assert gate.refusal({'stream': {'shared': 'describe'}}) is None         # discovery stays
             assert gate.refusal({'stream': {'shared': 'read'}})
             assert gate.refusal(stream_config())

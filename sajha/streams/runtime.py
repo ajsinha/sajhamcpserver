@@ -27,7 +27,7 @@ def _notices(st: Dict[str, Any]) -> None:
             if st.get('notice') != nid:
                 notices.clear_notice(nid)
         if st.get('notice'):
-            title = ('Streaming tools are off: the state backend has no event log'
+            title = ('Streaming tools are off: the state store has no event log'
                      if st['notice'] == gate.NOTICE_BACKEND else 'Streaming tools are off: no cursor secret')
             notices.raise_notice(st['notice'], severity='warning', source='streams', title=title,
                                  detail=st['reason'], link='/admin/streams', ttl_minutes=0)

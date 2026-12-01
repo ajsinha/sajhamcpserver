@@ -5,7 +5,7 @@ Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.co
 The design is docs/architecture/Streaming Tools.md. In short:
 
 * A **topic** is one feed: a streaming tool plus the values of its ``stream.key`` arguments. Its
-  events live in a bounded **event log** in the state store (memory or redis), with a **state
+  events live in a bounded **event log** in the state store (memory, redis or database), with a **state
   view** (the latest event per ``stream.key_field``) beside it.
 * Exactly one worker runs a topic's **source**, holding the source lease ``stream:src:<topic>``;
   it starts when a subscription or watch uses the topic and stops a linger time after the last one
