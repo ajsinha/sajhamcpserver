@@ -251,6 +251,7 @@ Rules:
 | poll | Calls an existing request/response tool on an interval and turns new items into events, by an id path (`tool`, `interval_seconds`, `items`, `id`, `time`, `arguments`) | Runs the tool through its normal path as the service identity `service:streams`, allowed that one tool only, so its outbound guard, credentials, breaker, rate limit and audit apply; the interval is never below `streams.sources.poll.min_interval_seconds` and respects the provider's terms ([Open Data Tools](Open%20Data%20Tools.md)). A proxied tool (another server's) is refused. Opening a poll stream needs access to the wrapped tool too |
 | kafka | A broker topic, through a connection in Data Connectors: the subscription's `topic` argument (`topic_argument`), or one fixed `topic` (a tool over one topic, as the Stream creator writes) | Section 8 |
 | pulsar (planned) | A Pulsar topic, the same way | Section 8 |
+| change_feed | A table (or one read-only `SELECT`) of a SQL connection in Data Connectors, polled by a high-water-mark column: each poll reads the rows past the stored mark, ordered by the mark and the key, and emits each as an event keyed by the key column (`connection`, `table` or `query`, `watermark`, `key`, `columns`, `interval_seconds`, `batch`, `start`: `now` or `beginning`; `sajha/streams/sources/change_feed.py`) | Through the connection's own path: the table allowlist, the read-only statement guard, its row, byte and time caps, its masking (the watermark and key columns may not be masked), its audit and metrics. No triggers, no DDL, no writes: inserts and updates that move the mark are seen, deletes are not. The mark is the source's stored position, so a new lease holder resumes. The interval is never below `streams.sources.change_feed.min_interval_seconds`; the connection's `stream` tool switch turns it off for that connection. [Data Connectors](Data%20Connectors.md) §8A |
 | federated | A proxied MCP server's resource (`uri`: `sajha-federation://...`): SAJHA subscribes at the upstream when it offers `resources.subscribe`, and on each update (and every `interval_seconds`, default 300) reads the resource and appends an event when its content changed (`sajha/streams/sources/federated.py`) | Only an approved resource is read; the upstream's shared identity is used (per-user credential modes are not offered: the topic is shared); needs `federation.enabled` |
 
 Each kind is a class derived from the source base class and registered under its kind name;
@@ -461,13 +462,26 @@ mean, sum, change, first, last, distinct) over the last window matches and keeps
 - **As an A2A task.** Armed through `/a2a` (`message/send` or `message/stream` running
   `sajha_stream_watch`), the watch records the A2A task (`a2a_task_id`) and the task records the
   watch (`metadata["sajha.watch_id"]`), as `sajha/a2a/watches.py` describes. The task stays
-  `working` while the watch is armed or paused. Its first fire, on whichever worker evaluates it,
-  adds an artifact named `watch fire` with the fire record and completes the task, as for an MCP
-  task; the fire goes out as an `artifact-update` and a final `status-update` on the task's
-  stream (`message/stream`, `tasks/resubscribe`) and as a push notification to the task's
-  registered webhooks (signed, retried, audited). A watch that expired without firing completes
-  the task with `fired: false`, and one deleted another way cancels it, when the task is next
-  read. A2A `tasks/cancel` deletes the watch. The methods and the push are in the
+  `working` while the watch is armed or paused. How fires reach the task is
+  `a2a.watches.fire_mode`, read when the watch is armed and kept on its record:
+  - `first` (the default): the first fire, on whichever worker evaluates it, adds an artifact
+    named `watch fire` with the fire record and completes the task, as for an MCP task; the fire
+    goes out as an `artifact-update` and a final `status-update` on the task's stream
+    (`message/stream`, `tasks/resubscribe`) and as a push notification to the task's registered
+    webhooks (signed, retried, audited). Later fires of a watch with `max_fires` above one stay on
+    the watch (`get`, the hint).
+  - `each`: every fire adds its own artifact (`watch-<id>-fire-<n>`) with an `artifact-update`
+    event, a non-final `status-update` and a push of the Task, and the task stays `working`; the
+    fire that reaches `max_fires` completes it, an expiry completes it with the number of fires
+    (`watch expired`, `fires: N`), `tasks/cancel` cancels it. One task, several artifacts, one
+    final status: the A2A 0.3.0 shape of a long-running task with several results.
+
+  Either way, a watch that expired completes the task (with `fired: false` when it never fired),
+  and one deleted another way cancels it, when the task is next read or an event reaches the
+  expired watch; a fire whose task update was lost with its worker is added then (in `each` mode,
+  once it is older than 30 s). A2A `tasks/cancel` deletes the watch. Push retries are durable
+  (`a2a.push.durable_retries`): a retry is a queued record in the state store that one worker
+  claims when due, so it survives the worker that queued it. The methods and the push are in the
   [API Reference](../protocol/API%20Reference.md#a2a-discovery-a2a_routespy).
 - A watch is a standing side effect: the watch tool is not read-only, policy can require
   approval for a workflow hand-off, the number of fires defaults to one, a cooldown is
@@ -659,8 +673,12 @@ watches, through the stream tools.
 - **Ask SAJHA** runs inside its step, call and time limits
   ([Intelligence Layer](Intelligence%20Layer.md)), so it reads state and digests in one call
   and, for a monitoring request, proposes a watch through its existing confirmation for
-  tools that are not read-only (the watch tool is not read-only). Ask SAJHA defaults tuned for
-  streams are planned.
+  tools that are not read-only (the watch tool is not read-only). The shipped `streams` planner
+  (`config/planners/streams.yaml`, [Planner Reference](Planner%20Reference.md) §13.22) is the
+  worked example: a read never offers the watch tool and opens the cheapest mode that answers,
+  and a request to be told later asks the caller to confirm before a watch is armed. Its eval
+  set, `config/evals/streams.yaml`, runs offline on the mock model
+  ([Tool Quality](Tool%20Quality.md) §5).
 
 ```
 -> tools/call hazards_earthquakes_stream {"min_magnitude": 5, "mode": "events"}
@@ -727,6 +745,16 @@ watches, through the stream tools.
   `http://localhost:58081`), Avro and JSON Schema values decoded and masked.
 - `tests/test_streams_console.py`: every page with streams on and off, the settings and topic
   APIs, ceilings, the gate re-applied at once, administrators only.
+- `tests/test_streams_change_feed.py`: the `change_feed` kind on a SQLite connection (backfill,
+  masking, an insert and an update arriving, the state view, rows sharing a watermark across a
+  batch boundary, `start: now`, a new lease holder resuming from the stored mark, the query form,
+  the guard and the allowlist, the switches, validation and the Stream creator's checks); against
+  PostgreSQL with a `timestamptz` mark when `SAJHA_TEST_CONNECTORS_POSTGRES_URL` names a server.
+- `tests/test_streams_planner_evals.py`: the `streams` planner loads, and its eval set passes on
+  the mock model.
+- `tests/test_a2a_watch_fires.py` and `tests/test_a2a_push_durable.py`: the A2A fire modes, and
+  durable push retries on every state backend available (a worker stopping after queuing a retry,
+  or mid-attempt, and another delivering it; exactly one attempt per due retry; the bounds).
 
 Planned: protocol-era and stdio tests of the shared tools, the adversarial cases in the
 [Adversarial QA Plan](Adversarial%20QA%20Plan.md), a broker container in CI, and the benchmark.

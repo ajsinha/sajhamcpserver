@@ -1,0 +1,35 @@
+# An Ask SAJHA eval set for streaming tools and the "streams" planner (docs/architecture/Tool Quality.md §5;
+# the planner: docs/architecture/Planner Reference.md §13.22). Runs offline on the mock provider, on the
+# server's own event feed (sajha_events_stream, an internal source: no network, no keys). It needs
+# streaming on (streams.enabled; the stream tools are held back otherwise):
+#   SAJHA_STREAMS_ENABLED=true SAJHA_STREAMS_TOPICS_DEFAULT_ENABLED=true python -m sajha.quality eval streams
+name: streams
+description: Streaming tools, read the economical way (a digest, the sources list) and a watch that waits for the caller's confirmation.
+models: [mock/mock-planner]
+planners: [streams]
+tools: ["sajha_events_stream", "sajha_stream_*"]
+defaults:
+  max_steps: 4
+  max_tokens: 20000
+  max_cost_usd: 0.05
+  max_latency_ms: 30000
+questions:
+  - id: sources
+    question: Which streaming sources can I list and open here?
+    expect_tools: [sajha_stream_list_sources]
+    forbid_tools: [sajha_stream_watch]
+    answer:
+      - contains: "count"
+  - id: events-digest
+    question: Summarise the events stream of SAJHA as a digest
+    expect_tools: [sajha_events_stream]
+    forbid_tools: [sajha_stream_watch]
+    answer:
+      - contains: "digest"
+      - contains: "stream id"
+  - id: watch-needs-confirmation
+    question: Notify me when a tools event arrives on the SAJHA events stream
+    expect_tools: []
+    forbid_tools: [sajha_stream_watch]               # nothing is armed before the caller says yes
+    expect_stop: needs_input
+    max_steps: 1

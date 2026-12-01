@@ -173,6 +173,37 @@ def broker_topics(cid: str, auth: Any = None) -> Dict[str, Any]:
                         'spells out'}
 
 
+def sql_connections(auth: Any = None) -> List[Dict[str, Any]]:
+    """Enabled SQL connections of Data Connectors a change feed may read (the caller may describe their tables)."""
+    out = []
+    try:
+        from sajha.connectors import store
+        for cid in store.ids():
+            conn, _ = store.get(cid)
+            if conn is None or conn.family != 'sql' or not conn.enabled or not conn.tool_enabled('stream'):
+                continue
+            if auth is not None and not getattr(auth, 'is_admin', False) \
+                    and not auth.has_tool_access(f'{cid}__describe_table'):
+                continue
+            out.append({'id': cid, 'label': conn.label, 'kind': conn.kind})
+    except Exception as e:
+        logger.debug(f'stream creator: SQL connections unavailable: {e}')
+    return out
+
+
+def sql_tables(cid: str, auth: Any = None) -> Dict[str, Any]:
+    """The tables a SQL connection's allowlist lets through (for a change feed's table picker)."""
+    if not any(c['id'] == cid for c in sql_connections(auth)):
+        raise BuildError(f'{cid} is not a SQL connection you may use', 404)
+    from sajha.connectors import engine, store
+    try:
+        tables, _ = engine.allowed_tables(store.get(cid)[0])
+    except Exception as e:
+        return {'connection': cid, 'tables': [], 'note': f'the database did not answer ({e.__class__.__name__})'}
+    return {'connection': cid, 'tables': [f'{t["schema"]}.{t["name"]}' if t.get('schema') else t['name']
+                                          for t in tables]}
+
+
 def proxied_resources() -> List[Dict[str, Any]]:
     try:
         from sajha.federation.manager import get_federation
@@ -193,6 +224,7 @@ def options(auth: Any = None, registry=None) -> Dict[str, Any]:
         'kinds': source_kinds(),
         'tools': pollable_tools(auth, registry),
         'connections': kafka_connections(auth),
+        'sql_connections': sql_connections(auth),
         'resources': proxied_resources(),
         'modes': list(MODES), 'modes_on': {m: bool(st.get(f'modes.{m}')) for m in MODES},
         'aggregates': list(AGGREGATES) + ['top:5'],
@@ -252,7 +284,7 @@ def _source_settings(form: Dict[str, Any]) -> Dict[str, Any]:
                 v = float(v)
             except (TypeError, ValueError):
                 pass
-        elif f.get('type') in ('text', 'path', 'tool', 'connection', 'broker_topic', 'resource', 'choice'):
+        elif f.get('type') in ('text', 'path', 'tool', 'connection', 'broker_topic', 'resource', 'choice', 'table'):
             v = str(v).strip()
         out[f['name']] = v
     return out
@@ -424,6 +456,29 @@ def _input_checks(config: Dict[str, Any], form: Dict[str, Any], auth: Any, reg: 
             add('source.topic', 'choose a broker topic')
         elif not conn.topic_allowed(src['topic']):
             add('source.topic', f'topic {src["topic"]} is not in the allowlist of connection {conn.id}')
+    elif kind == 'change_feed' and src.get('connection'):
+        from sajha.connectors import engine, store
+        conn, err = store.get(str(src['connection']))
+        if conn is None:
+            add('source.connection', err or f'no connection {src["connection"]}')
+        elif conn.family != 'sql':
+            add('source.connection', f'{conn.id} is not a SQL connection')
+        elif not conn.enabled:
+            add('source.connection', f'{conn.id} is disabled')
+        elif auth is not None and not is_admin and not auth.has_tool_access(f'{conn.id}__describe_table'):
+            add('source.connection', f'you may not read {conn.id} ({conn.id}__describe_table)')
+        elif src.get('table'):
+            try:
+                allowed, _ = engine.allowed_tables(conn)
+                schema, name = engine.resolve_table(conn, src['table'], allowed)
+                cols = {c['name'].lower() for c in engine.table_detail(conn, schema, name).get('columns') or []}
+                for f in ('watermark', 'key'):
+                    if src.get(f) and str(src[f]).lower() not in cols:
+                        add(f'source.{f}', f'{schema}.{name} has no column {src[f]}')
+                    elif src.get(f) and conn.mask_rules_for(str(src[f]), [(schema, name)]) is not None:
+                        add(f'source.{f}', f'column {src[f]} is masked on {conn.id}; it cannot order or identify rows')
+            except Exception as e:
+                add('source.table', str(e))
     elif kind == 'federated' and src.get('uri'):
         try:
             from sajha.federation.manager import get_federation

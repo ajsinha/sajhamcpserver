@@ -160,10 +160,16 @@ class WatchService:
         if a2a_task:
             # Called through /a2a: the A2A task stays working until the watch first fires
             # (sajha/a2a/watches.py), and tasks/cancel on it deletes the watch
-            self.store.update(K(wid), lambda c: dict(c, a2a_task_id=a2a_task) if isinstance(c, dict) else None)
+            from sajha.a2a.watches import fire_mode
+            mode = fire_mode()
+            self.store.update(K(wid), lambda c: dict(c, a2a_task_id=a2a_task, a2a_fire_mode=mode)
+                              if isinstance(c, dict) else None)
             tctx.a2a_watch_id = wid
+            tctx.a2a_fire_mode = mode
             out['how'] = ('The A2A task completes when the watch first fires (tasks/get, tasks/resubscribe or a '
-                          'push notification); tasks/cancel deletes the watch.')
+                          'push notification); tasks/cancel deletes the watch.') if mode == 'first' else \
+                ('Each fire is an artifact of the A2A task (tasks/resubscribe or push notifications); it completes '
+                 'at max_fires or when the watch expires; tasks/cancel deletes the watch.')
         elif tctx is not None and getattr(tctx, 'task_id', None):
             tctx.remote_task = {'kind': TASK_KIND, 'watch_id': wid, 'status': 'working',
                                 'status_message': 'Watch armed; the task completes when it first fires'}
@@ -264,6 +270,12 @@ class WatchService:
                 continue
             if now > float(w.get('expires') or 0):
                 self.store.update(K(w['id']), lambda c: dict(c, state='expired') if isinstance(c, dict) else None)
+                if w.get('a2a_task_id'):
+                    try:
+                        from sajha.a2a.watches import on_expired
+                        on_expired(dict(w, state='expired'))
+                    except Exception as e:
+                        logger.warning(f'watch {w["id"]}: A2A task {w["a2a_task_id"]} not finished: {e}')
                 continue
             if w.get('last_fire') and now - float(w['last_fire']) < int(w.get('cooldown_seconds') or 0):
                 continue

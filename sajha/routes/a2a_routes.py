@@ -328,9 +328,10 @@ async def _run(task_id: str, tool_name: Optional[str], args: Dict[str, Any], pol
     text = json.dumps(result, default=str) if isinstance(result, (dict, list)) else str(result)
     if ctx.a2a_watch_id:
         # a watch armed for this task: it stays working until the watch first fires (sajha/a2a/watches.py)
+        from sajha.a2a.watches import armed_message
         saved = await finish(state='working', artifact=text_artifact(text, result),
                              metadata={'watch_id': ctx.a2a_watch_id},
-                             message='Watch armed; the task completes when it first fires', final=False)
+                             message=armed_message(getattr(ctx, 'a2a_fire_mode', 'first')), final=False)
         if saved is None:                 # cancelled while the watch was being armed: it goes too
             from sajha.a2a.watches import delete_watch
             await run_in_threadpool(delete_watch, ctx.a2a_watch_id, working.caller_agent)

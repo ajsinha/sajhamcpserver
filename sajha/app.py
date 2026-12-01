@@ -893,6 +893,15 @@ class SajhaMCPServerWebApp:
         except Exception as e:
             logger.warning(f'  Streams: unavailable ({e})', exc_info=True)
 
+        # 4k. A2A push retries (a2a.push.enabled and a2a.push.durable_retries; sajha/a2a/push.py): this
+        #     worker's sweeper, so retries another worker queued before it stopped are still made.
+        try:
+            from sajha.a2a import push as _a2a_push
+            if _a2a_push.ensure_sweeper():
+                logger.info('  A2A push retries: durable (state store)')
+        except Exception as e:
+            logger.warning(f'  A2A push retries: unavailable ({e})')
+
         # 5. Template globals
         self._register_template_globals()
 
@@ -949,6 +958,11 @@ class SajhaMCPServerWebApp:
             shutdown_streams()
         except Exception as e:
             logger.debug(f'streams shutdown: {e}')
+        try:
+            from sajha.a2a import push as _a2a_push
+            _a2a_push.shutdown()
+        except Exception as e:
+            logger.debug(f'a2a push shutdown: {e}')
         try:
             from sajha.workflows import shutdown_workflows
             shutdown_workflows()

@@ -18,7 +18,19 @@ thread pool, off the request path, through the outbound fetch guard (sajha/core/
 private addresses refused as well unless ``a2a.push.allow_private_networks``. A failed attempt
 (network error, 408, 429 or 5xx) is retried with exponential backoff up to ``a2a.push.max_attempts``;
 every attempt is audited (``a2a.push.attempt``) and counted (``sajha_a2a_push_deliveries_total``).
-A worker that stops while a delivery is waiting for its retry drops that retry.
+
+**Durable retries** (``a2a.push.durable_retries``, on by default). The first attempt runs on the
+thread pool; a retry is not a sleeping thread but a record in the state store
+(``a2a:pushq:<delivery id>``: task, config id, body, the next attempt and when it is due), so it
+survives the worker that queued it. Every worker runs a small sweeper (every
+``a2a.push.sweep_seconds``) that claims due records with an atomic update on the record itself
+(holder and lease, the lease ``a2a.push.timeout_seconds`` plus 30 s), so exactly one worker makes each
+attempt; a worker that stops mid-attempt leaves a lease that expires, and another worker makes the
+attempt again with the same ``X-Sajha-Delivery`` id (at-least-once: a receiver deduplicates on it). The
+queue is bounded (``a2a.push.queue_max`` records; past it a retry is dropped and counted ``failed``)
+and every record expires after ``a2a.push.queue_ttl_seconds``. The config is read again at each
+attempt, so a config deleted meanwhile is not called. With durable retries off, a retry waits on its
+thread, and a worker that stops while a delivery is waiting for its retry drops that retry.
 """
 
 from __future__ import annotations
@@ -83,6 +95,23 @@ def timeout_seconds() -> float:
 
 def max_configs() -> int:
     return max(1, _int('a2a.push.max_configs_per_task', 5))
+
+
+def durable() -> bool:
+    from sajha.core.config import _bool
+    return _bool('a2a.push.durable_retries', True)
+
+
+def queue_max() -> int:
+    return max(1, _int('a2a.push.queue_max', 1000))
+
+
+def queue_ttl() -> float:
+    return max(60.0, _float('a2a.push.queue_ttl_seconds', 86400.0))
+
+
+def sweep_seconds() -> float:
+    return max(0.2, _float('a2a.push.sweep_seconds', 1.0))
 
 
 def allow_private() -> bool:
@@ -238,7 +267,7 @@ def notify(task) -> int:
     from sajha.a2a.tasks import view
     body = json.dumps(view(task), default=str).encode('utf-8')
     for cfg in configs:
-        _executor().submit(deliver, task.id, cfg, body)
+        _executor().submit(deliver_durable if durable() else deliver, task.id, cfg, body)
     return len(configs)
 
 
@@ -262,40 +291,196 @@ def _headers(cfg: Dict[str, Any], body: bytes, delivery: str) -> Dict[str, str]:
     return h
 
 
-def deliver(task_id: str, cfg: Dict[str, Any], body: bytes, sleep=time.sleep) -> bool:
-    """POST one notification, retrying; True when delivered. Runs on the push thread pool."""
+def attempt(task_id: str, cfg: Dict[str, Any], body: bytes, delivery: str, n: int) -> str:
+    """One POST of a notification: ``ok``, ``retry`` (a retryable failure and attempts remain),
+    ``error`` (not retryable, or the last attempt) or ``refused`` (the URL is not allowed). Audited and
+    counted; the final outcome (delivered, failed, refused) is the caller's to count."""
     from sajha.core import outbound
-    delivery = uuid.uuid4().hex
-    attempts = max_attempts()
     try:
         url = check_url(cfg.get('url'))
     except PushError as e:
-        DELIVERIES.inc(('refused',))
-        _audit('a2a.push.attempt', cfg.get('owner'), task_id, cfg.get('id'), 'denied', attempt=1,
+        _audit('a2a.push.attempt', cfg.get('owner'), task_id, cfg.get('id'), 'denied', attempt=n,
                url=_safe(cfg.get('url')), error=str(e)[:300], delivery=delivery)
-        return False
-    for n in range(1, attempts + 1):
-        status, error = None, None
-        try:
-            r = outbound.request('POST', url, headers=_headers(cfg, body, delivery), data=body,
-                                 timeout=timeout_seconds(), max_bytes=64 * 1024)
-            status = r.status_code
-        except Exception as e:
-            error = str(e)[:300]
-        ok = status is not None and 200 <= status < 300
-        retry = not ok and (status is None or status in (408, 429) or status >= 500) and n < attempts
-        ATTEMPTS.inc(('ok' if ok else 'retry' if retry else 'error',))
-        _audit('a2a.push.attempt', cfg.get('owner'), task_id, cfg.get('id'), 'success' if ok else 'error',
-               attempt=n, status=status, error=error, url=_safe(url), delivery=delivery)
-        if ok:
-            DELIVERIES.inc(('delivered',))
-            return True
-        if not retry:
-            break
-        sleep(backoff_seconds() * (2 ** (n - 1)))
-    DELIVERIES.inc(('failed',))
-    logger.warning(f'a2a push for task {task_id} to {_safe(url)} failed')
+        return 'refused'
+    status, error = None, None
+    try:
+        r = outbound.request('POST', url, headers=_headers(cfg, body, delivery), data=body,
+                             timeout=timeout_seconds(), max_bytes=64 * 1024)
+        status = r.status_code
+    except Exception as e:
+        error = str(e)[:300]
+    ok = status is not None and 200 <= status < 300
+    retry = not ok and (status is None or status in (408, 429) or status >= 500) and n < max_attempts()
+    ATTEMPTS.inc(('ok' if ok else 'retry' if retry else 'error',))
+    _audit('a2a.push.attempt', cfg.get('owner'), task_id, cfg.get('id'), 'success' if ok else 'error',
+           attempt=n, status=status, error=error, url=_safe(url), delivery=delivery)
+    return 'ok' if ok else 'retry' if retry else 'error'
+
+
+def _final(outcome: str, task_id: str, cfg: Dict[str, Any]) -> bool:
+    if outcome == 'ok':
+        DELIVERIES.inc(('delivered',))
+        return True
+    DELIVERIES.inc(('refused' if outcome == 'refused' else 'failed',))
+    if outcome != 'refused':
+        logger.warning(f'a2a push for task {task_id} to {_safe(cfg.get("url"))} failed')
     return False
+
+
+def deliver(task_id: str, cfg: Dict[str, Any], body: bytes, sleep=time.sleep) -> bool:
+    """POST one notification, retrying on this thread; True when delivered. Runs on the push thread
+    pool when durable retries are off."""
+    delivery = uuid.uuid4().hex
+    n = 1
+    while True:
+        outcome = attempt(task_id, cfg, body, delivery, n)
+        if outcome != 'retry':
+            return _final(outcome, task_id, cfg)
+        sleep(backoff_seconds() * (2 ** (n - 1)))
+        n += 1
+
+
+# ── durable retries (the queue in the state store) ─────────────────
+
+QKEY = 'a2a:pushq:'
+
+
+class _NotMine(Exception):
+    pass
+
+
+def _lease_seconds() -> float:
+    return timeout_seconds() + 30.0
+
+
+def deliver_durable(task_id: str, cfg: Dict[str, Any], body: bytes) -> Optional[bool]:
+    """The first attempt now; a retry goes to the queue. True delivered, False failed, None queued."""
+    delivery = uuid.uuid4().hex
+    outcome = attempt(task_id, cfg, body, delivery, 1)
+    if outcome != 'retry':
+        return _final(outcome, task_id, cfg)
+    return None if enqueue(task_id, cfg, body, delivery, 2) else _final('error', task_id, cfg)
+
+
+def enqueue(task_id: str, cfg: Dict[str, Any], body: bytes, delivery: str, n: int,
+            now: Optional[float] = None) -> bool:
+    """Queue attempt ``n`` of a notification, due after its backoff; False when the queue is full."""
+    store = _store()
+    count = store.count(QKEY)
+    if count is None:
+        count = sum(1 for _ in store.scan(QKEY))
+    if count >= queue_max():
+        logger.warning(f'a2a push queue is full (a2a.push.queue_max); a retry for task {task_id} is dropped')
+        return False
+    now = time.time() if now is None else now
+    rec = {'task_id': task_id, 'config_id': cfg.get('id'), 'owner': cfg.get('owner'),
+           'body': body.decode('utf-8'), 'delivery': delivery, 'attempt': int(n),
+           'due': now + backoff_seconds() * (2 ** (n - 2)), 'queued': now, 'holder': None, 'lease_until': 0}
+    store.set(QKEY + delivery, rec, ttl=queue_ttl())
+    ensure_sweeper()
+    return True
+
+
+def _claim(key: str, holder: str, now: float) -> Optional[Dict[str, Any]]:
+    """Take a due record for one attempt (atomic: exactly one worker gets it); None when not due or held."""
+    def fn(cur):
+        if not isinstance(cur, dict):
+            raise _NotMine()
+        if float(cur.get('due') or 0) > now:
+            raise _NotMine()
+        if cur.get('holder') and float(cur.get('lease_until') or 0) > now:
+            raise _NotMine()
+        return dict(cur, holder=holder, lease_until=now + _lease_seconds())
+    try:
+        return _store().update(key, fn)
+    except _NotMine:
+        return None
+
+
+def _settle(key: str, holder: str, outcome: str, rec: Dict[str, Any], now: float) -> None:
+    """After an attempt: delete the record, or (a retry) schedule the next attempt; only while held."""
+    nxt = int(rec.get('attempt') or 1) + 1
+
+    def fn(cur):
+        if not isinstance(cur, dict) or cur.get('holder') != holder:
+            raise _NotMine()                    # the lease ran out and another worker took it
+        if outcome != 'retry':
+            return None
+        return dict(cur, attempt=nxt, due=now + backoff_seconds() * (2 ** (nxt - 2)), holder=None, lease_until=0)
+    try:
+        _store().update(key, fn)
+    except _NotMine:
+        pass
+
+
+def sweep(holder: Optional[str] = None, now: Optional[float] = None) -> int:
+    """Make every due queued attempt this worker can claim; the number of attempts made."""
+    if not enabled():
+        return 0
+    if holder is None:
+        from sajha.core.state import WORKER_ID
+        holder = WORKER_ID
+    made = 0
+    for key, rec in list(_store().scan(QKEY)):
+        t = time.time() if now is None else now
+        if not isinstance(rec, dict) or float(rec.get('due') or 0) > t:
+            continue
+        claimed = _claim(key, holder, t)
+        if claimed is None:
+            continue
+        task_id = claimed.get('task_id') or ''
+        cfg = _configs(task_id).get(claimed.get('config_id') or '')
+        if cfg is None:                         # the config (or the task's configs) went away: nobody to call
+            _settle(key, holder, 'gone', claimed, t)
+            continue
+        outcome = attempt(task_id, cfg, str(claimed.get('body') or '').encode('utf-8'),
+                          claimed.get('delivery') or uuid.uuid4().hex, int(claimed.get('attempt') or 2))
+        made += 1
+        _settle(key, holder, outcome, claimed, time.time() if now is None else now)
+        if outcome != 'retry':
+            _final(outcome, task_id, cfg)
+    return made
+
+
+def queued() -> List[Dict[str, Any]]:
+    """The queued retries (without their bodies), for tests and the console."""
+    return [{k: v for k, v in rec.items() if k != 'body'} for _, rec in _store().scan(QKEY) if isinstance(rec, dict)]
+
+
+_sweeper: Optional[threading.Thread] = None
+_sweeper_stop = threading.Event()
+
+
+def ensure_sweeper() -> bool:
+    """Start this worker's sweeper thread (idempotent); True when it runs."""
+    global _sweeper
+    if not (enabled() and durable()):
+        return False
+    with _pool_lock:
+        if _sweeper is not None and _sweeper.is_alive():
+            return True
+        _sweeper_stop.clear()
+        _sweeper = threading.Thread(target=_sweep_loop, name='a2a-push-retries', daemon=True)
+        _sweeper.start()
+    return True
+
+
+def _sweep_loop() -> None:
+    while not _sweeper_stop.wait(sweep_seconds()):
+        try:
+            sweep()
+        except Exception as e:
+            logger.warning(f'a2a push retries: {e}')
+
+
+def shutdown() -> None:
+    """Stop this worker's sweeper (queued retries stay in the store for the other workers)."""
+    global _sweeper
+    _sweeper_stop.set()
+    t = _sweeper
+    if t is not None:
+        t.join(timeout=5)
+    _sweeper = None
 
 
 def _safe(url: Any) -> str:

@@ -284,6 +284,15 @@ Guide: docs/studio/MCP Studio Stream Tool Creator Guide.md; design: docs/archite
             input.appendChild(el('option', {value: ''}, _t('Choose a tool')));
             OPT.tools.forEach(t => input.appendChild(el('option', {value: t.name}, t.name + (t.description ? ' - ' + t.description : ''))));
             input.addEventListener('change', async () => { await loadTool(input.value); schedule(); });
+        } else if (f.type === 'connection' && f.connector_kind === 'sql') {
+            const conns = OPT.sql_connections || [];
+            input = el('select', {id, 'class': 'form-select'});
+            input.appendChild(el('option', {value: ''}, conns.length ? _t('Choose a connection') : _t('No SQL connection in Data Connectors')));
+            conns.forEach(c => input.appendChild(el('option', {value: c.id}, c.label + ' (' + c.id + ')')));
+            input.addEventListener('change', async () => { await loadTables(input.value); schedule(); });
+        } else if (f.type === 'table') {
+            input = el('input', {id, 'class': 'form-control st-code', list: id + '_list', autocomplete: 'off', placeholder: 'schema.table'});
+            wrap.appendChild(el('datalist', {id: id + '_list'}));
         } else if (f.type === 'connection') {
             input = el('select', {id, 'class': 'form-select'});
             input.appendChild(el('option', {value: ''}, OPT.connections.length ? _t('Choose a connection') : _t('No kafka connection in Data Connectors')));
@@ -394,6 +403,19 @@ Guide: docs/studio/MCP Studio Stream Tool Creator Guide.md; design: docs/archite
             fields = (toolDetail.paths.fields || {})[items] || [];
         }
         fields.forEach(p => dl.appendChild(el('option', {value: p})));
+    }
+    const tablesOf = {};
+    async function loadTables(cid) {
+        const dl = $(fieldId('table') + '_list');
+        if (!dl) return;
+        dl.innerHTML = '';
+        if (!cid) return;
+        if (!tablesOf[cid]) {
+            const d = await call('GET', '/api/studio/stream/tables?connection=' + encodeURIComponent(cid));
+            tablesOf[cid] = d.success ? d : {tables: [], note: d.error};
+        }
+        (tablesOf[cid].tables || []).forEach(t => dl.appendChild(el('option', {value: t})));
+        if (tablesOf[cid].note) message(tablesOf[cid].note, 'warning');
     }
     async function loadTopics(cid) {
         const dlId = fieldId('topic') + '_list', dl = $(dlId);
