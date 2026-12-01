@@ -6,10 +6,10 @@
 > `federated` sources with Schema Registry decoding, Kafka as a Data Connectors kind, the policy
 > `stream` obligation, model-sized results, stream metrics, notices and lint, the recipe for
 > proxying streaming vendors' MCP servers, SDK and CLI helpers, a measured rate envelope, a switch
-> for every feature and the Streams console pages are built. Still to build, in the streaming wave
-> of the [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools): a broker
-> abstraction, ActiveMQ beside Kafka, and message formats (Protobuf among them), planned as one
-> batch in section 16. Each
+> for every feature and the Streams console pages are built, and so are the broker abstraction, the
+> decoder registry with JSON hardened and Protobuf, and Kafka completed (section 16). Still to build, in
+> the streaming wave of the [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools):
+> ActiveMQ beside Kafka (section 16.5). Each
 > section says which parts are planned. Streams across SAJHA Net are a separate design
 > (section 15). Keys are in the
 > [Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools), routes
@@ -22,7 +22,8 @@ governed MCP tools, how an AI agent consumes them, how they are configured and s
 and the console pages that manage them. The terms are in the [Glossary](../../GLOSSARY.md):
 Streaming tool, Stream source, Stream topic, Stream event log, Stream subscription, Stream
 cursor, Window digest, State view, Stream watch, Source lease, Peek read, Materialized topic,
-Conflation, Stop reason, Stream hint and Configuration ceiling.
+Conflation, Stop reason, Stream hint, Configuration ceiling, Broker driver, Decoder chain,
+Authentication profile, Tombstone and Broker test bench.
 
 ---
 
@@ -249,7 +250,7 @@ Rules:
 |---|---|---|
 | internal | SAJHA's own change events from the change bus, every worker's: tool and prompt catalog changes, resources and resource updates (`stream.source.kinds`, `uri_prefix`); stream hints themselves are never streamed | No external dependency. Workflow runs, notices and tool health as events are planned |
 | poll | Calls an existing request/response tool on an interval and turns new items into events, by an id path (`tool`, `interval_seconds`, `items`, `id`, `time`, `arguments`) | Runs the tool through its normal path as the service identity `service:streams`, allowed that one tool only, so its outbound guard, credentials, breaker, rate limit and audit apply; the interval is never below `streams.sources.poll.min_interval_seconds` and respects the provider's terms ([Open Data Tools](Open%20Data%20Tools.md)). A proxied tool (another server's) is refused. Opening a poll stream needs access to the wrapped tool too |
-| kafka | A broker topic, through a connection in Data Connectors: the subscription's `topic` argument (`topic_argument`), or one fixed `topic` (a tool over one topic, as the Stream creator writes) | Section 8 |
+| kafka | A broker topic, through a connection in Data Connectors: the subscription's `topic` argument (`topic_argument`), or one fixed `topic` (a tool over one topic, as the Stream creator writes); optionally `start`, decoder chains and `key_from` | The generic broker source over the Kafka driver (`sajha/streams/sources/broker.py`); sections 8 and 16 |
 | pulsar (planned) | A Pulsar topic, the same way | Section 8 |
 | change_feed | A table (or one read-only `SELECT`) of a SQL connection in Data Connectors, polled by a high-water-mark column: each poll reads the rows past the stored mark, ordered by the mark and the key, and emits each as an event keyed by the key column (`connection`, `table` or `query`, `watermark`, `key`, `columns`, `interval_seconds`, `batch`, `start`: `now` or `beginning`; `sajha/streams/sources/change_feed.py`) | Through the connection's own path: the table allowlist, the read-only statement guard, its row, byte and time caps, its masking (the watermark and key columns may not be masked), its audit and metrics. No triggers, no DDL, no writes: inserts and updates that move the mark are seen, deletes are not. The mark is the source's stored position, so a new lease holder resumes. The interval is never below `streams.sources.change_feed.min_interval_seconds`; the connection's `stream` tool switch turns it off for that connection. [Data Connectors](Data%20Connectors.md) §8A |
 | federated | A proxied MCP server's resource (`uri`: `sajha-federation://...`): SAJHA subscribes at the upstream when it offers `resources.subscribe`, and on each update (and every `interval_seconds`, default 300) reads the resource and appends an event when its content changed (`sajha/streams/sources/federated.py`) | Only an approved resource is read; the upstream's shared identity is used (per-user credential modes are not offered: the topic is shared); needs `federation.enabled` |
@@ -516,13 +517,15 @@ Reads are tool calls, so the existing choke point applies. The additions:
 
 Broker access is a connection kind in Data Connectors, not a second configuration: the
 connection record, secret references, masking rules and the admin page are the ones in
-`sajha/connectors/`. The `kafka` kind is built (`sajha/connectors/broker.py`, driver
-`confluent-kafka`, imported only when used); `pulsar` is planned. The record's fields are in
+`sajha/connectors/`. The `kafka` kind is built on the broker abstraction of section 16 (its driver
+`sajha/streams/brokers/kafka.py`, library `confluent-kafka`, imported only when used; its options,
+authentication profiles and Kafka-compatible platforms are in section 16.5); `pulsar` is planned. The record's fields are in
 [Data Connectors](Data%20Connectors.md) section 9.1; this guide owns the stream contract.
 
 - **Generated tools per connection**, named like the SQL connectors' tools:
   `<id>__list_topics`, `<id>__describe_topic` (partitions with their low and high offsets, the
-  message count, whether the topic's stream is enabled and materialized) and `<id>__stream` (a
+  message count, whether the topic's stream is enabled and materialized, its destination URI, its
+  decoder chains, and the lag of SAJHA's stream per partition once one has read it) and `<id>__stream` (a
   streaming tool with `"topic": "<id>/{topic}"`, so each broker topic is its own topic to
   administer, keyed by the message key for the state view). The stream tool is held back while
   `streams.sources.kafka.enabled` is off.
@@ -532,24 +535,30 @@ connection record, secret references, masking rules and the admin page are the o
 - **Peek read** (the default): the topic's source runs only while someone reads or watches it.
   On first start it reads the last messages of each partition (up to the topic's retention, at
   most 500), then follows the head; it stops a linger time after the last reader. A
-  per-read seek with no log at all is not built.
+  per-read seek with no log at all is not built. The connection option `start` (`now`, `earliest`,
+  `last:N`, `seconds:S`, `time:T`) replaces that first start for peek and materialized topics alike.
 - **Materialized topic** (an administrator's mark): the source runs with no reader, from the
   earliest offset, and keeps the state view, so `state`, `digest`, watches and hints cover the
   topic. The topic is then read once with the connection's identity, and who may see it is
   decided by SAJHA's roles and policy, not by the broker's ACLs per reader.
 - **Never mutating.** Partitions are assigned by hand (no consumer-group membership), the group
   id is throwaway, auto-commit and offset storing are off, nothing is ever committed; offsets
-  live in the stream's stored position. A test against a real broker checks that no group of
-  SAJHA's exists afterwards. For Pulsar (planned): a non-durable reader with no acknowledgement.
-- **Decoding.** A key or value in the Schema Registry wire format is decoded through the
-  connection's registry (`options.schema_registry_url`, basic auth with
-  `options.schema_registry_user` and `secrets.schema_registry_password`): Avro (with `fastavro`)
-  and JSON Schema; schemas are fetched by id once per process. Protobuf, a missing registry or an
-  unknown id give a size-marked stub `{"_encoded": "schema-registry", "schema_id", ...}` with the
-  reason. Anything else becomes JSON when it is JSON, else text, else a size-marked stub.
-  `<id>__describe_topic` shows the topic's key and value schemas (subjects `<topic>-key` and
-  `<topic>-value`).
-- **Events** carry `key`, `value` (masked), `partition`, `offset` and `timestamp`.
+  live in the stream's stored position. Messages of aborted transactions are not shown
+  (`read_committed`, the default; section 16.5). The broker test bench checks after every test against a
+  real broker that no group of SAJHA's exists and no offset was committed (section 16.7). For Pulsar
+  (planned): a non-durable reader with no acknowledgement.
+- **Decoding** goes through the decoder registry (section 16.6): keys and values each through a
+  decoder chain, by default `confluent, json, text, binary`. A key or value in the Schema Registry wire
+  format is decoded through the connection's registry (`options.schema_registry_url`, basic auth with
+  `options.schema_registry_user` and `secrets.schema_registry_password`): Avro (with `fastavro`), JSON
+  Schema and Protobuf; schemas are fetched by id once per process. A missing registry or an unknown id
+  give a size-marked stub `{"_encoded": "schema-registry", "schema_id", ...}` with the reason. Anything
+  else becomes JSON when it is JSON, else text, else a size-marked stub. A connection or topic can name
+  another chain, for example Protobuf with a fixed descriptor. `<id>__describe_topic` shows the topic's
+  key and value schemas (subjects `<topic>-key` and `<topic>-value`).
+- **Events** carry `key`, `value` (masked), `partition`, `offset` and `timestamp`; `headers` (masked)
+  when the message has any; `"tombstone": true` for a message with no value, which removes its key
+  from the state view; and `_decoded_by` when the key or value was not plain JSON or text (section 16.5).
 
 **Proxying a vendor's own MCP server.** A team can also put a streaming vendor's MCP server behind
 SAJHA as a proxied server ([Federation](Federation.md)), so its tools run under SAJHA's access
@@ -638,11 +647,11 @@ in `PAGE_HELP` (`sajha/web/page_help.py`). The routes are in the
 | Page | Shows | Actions (each audited) |
 |---|---|---|
 | Streams overview | Enabled state and, when off, the reason; the backend and whether streams are per process; counts; live topics with source kind, the worker holding the source lease, retained events, time since the last event, subscribers and source health; open notices | none |
-| Topics | Every topic of every streaming tool, every topic with a record, and every live one: enabled, peek or materialized, retention and idle TTL against the ceilings, size; templated tools (a broker connection's `<id>/{topic}`) with a form to enable a topic by name | Enable or disable; change retention and TTL; set or clear the materialize mark; purge the log |
+| Topics | Every topic of every streaming tool, every topic with a record, and every live one: enabled, peek or materialized, retention and idle TTL against the ceilings, size; for a broker topic whose source runs on this worker, its decoder chains and lag by partition, and the decode failures this worker counted; templated tools (a broker connection's `<id>/{topic}`) with a form to enable a topic by name | Enable or disable; change retention and TTL; set or clear the materialize mark; purge the log |
 | Subscriptions | Who holds each, its tool, topic and mode, the policy source it was opened from, age, idle time, cursor position against the head, reads, events and bytes served | Force-close, with a reason the owner sees at the next read |
 | Watches | Owner, condition, state (armed, paused, fired, expired), fires, what it hands off to, expiry; the fire history of one | Pause, resume, delete |
 | Settings | Every feature switch and limit: the configured value, where it came from (environment, file, default), the runtime override and the effective value; which keys need a restart | Switch off or lower, and restore, within the configured ceiling |
-| Data connectors (existing page, `sajha/web/templates/admin/connectors.html`) | The `kafka` kind in its Kinds list with whether `confluent-kafka` is installed; for it the form asks for bootstrap servers, SASL user and password reference, allowed topics and masking by field; Browse lists topics, describe shows one | Save, test, delete as today; "Manage in Streams" opens the Topics page filtered to the connection |
+| Data connectors (existing page, `sajha/web/templates/admin/connectors.html`) | The `kafka` kind in its Kinds list with whether `confluent-kafka` is installed; for it the form asks for bootstrap servers, SASL user and password reference, allowed topics and masking by field, and shows the driver's other options (authentication profile, TLS, registry, decoding, reading) generated from its declaration (section 16.4); Browse lists topics, describe shows one | Save, test, delete as today; "Manage in Streams" opens the Topics page filtered to the connection |
 
 A signed-in user who is not an administrator manages only their own subscriptions and
 watches, through the stream tools.
@@ -706,7 +715,8 @@ watches, through the stream tools.
   stream call forwarded from another instance is refused. The design for streams across a net is
   [section 15](#15-streams-across-sajha-net-design-not-built).
 - A poll source never wraps another server's tool (a SAJHA Net or proxied server's tool).
-- Not yet built: the broker abstraction, ActiveMQ, and formats beyond Avro, JSON Schema, JSON and text (section 16).
+- Not yet built: ActiveMQ, and formats beyond Avro, JSON Schema, Protobuf, JSON and text (section 16).
+  Of the Kafka-compatible platforms only Apache Kafka itself is verified (section 16.5).
 - A session's stream hints need its `GET /mcp` stream on the worker that took the
   subscription, as for every resource subscription on that era.
 
@@ -743,6 +753,21 @@ watches, through the stream tools.
   streaming with masking, the state view, new messages while reading, and no consumer group of
   SAJHA's left on the broker; with a registry at `SAJHA_TEST_SCHEMA_REGISTRY` (default
   `http://localhost:58081`), Avro and JSON Schema values decoded and masked.
+- `tests/test_stream_decoders.py`, no broker: the default chain decodes as before, JSON hardening
+  (charset, caps, large numbers, JSON Lines), Protobuf with a fixed descriptor and through a stand-in
+  registry (the message-index prefix, a reference, the JSON mapping), the failure stub, count and
+  metric, a pluggable decoder and a named chain.
+- `tests/test_stream_brokers.py`, no broker: destination URIs and start positions, the Kafka driver's
+  option declaration (nearest-match refusals, profiles, the client configuration each produces), the
+  bounded queue for pushing brokers, the reconnecting wrapper's backoff and position, and the generic
+  broker source end to end over a stand-in driver registered with `register_broker` (headers masked,
+  `_decoded_by`, tombstones, a reader failing mid-batch, the stored position).
+- `tests/test_streams_kafka_formats.py`, through the broker test bench (`tests/broker_bench.py`; each
+  test skipped when its container is absent and ending with the broker-unchanged check): headers,
+  keys through their own chain, tombstones and lag; start at a time; Protobuf through a Schema Registry
+  (a reference, a well-known import, a nested message) and with a fixed descriptor for values and keys;
+  `read_committed` against a Kafka that runs transactions on one node (`SAJHA_TEST_KAFKA_TX`, default
+  `localhost:59092`).
 - `tests/test_streams_console.py`: every page with streams on and off, the settings and topic
   APIs, ceilings, the gate re-applied at once, administrators only.
 - `tests/test_streams_change_feed.py`: the `change_feed` kind on a SQLite connection (backfill,
@@ -905,24 +930,34 @@ as its target. No stream result is therefore a remote result to cache.
 
 ---
 
-## 16. Brokers and message formats: the plan (not built)
+<a id="16-brokers-and-message-formats-the-plan-not-built"></a>
 
-> **Status: plan, not built** ([Roadmap](Roadmap.md) L65 to L67), to be built as one batch. Owner
-> decisions (2026-11-30): **Kafka and ActiveMQ are the brokers for now**, and **JSON and Protobuf
-> the formats for now** (Avro and JSON Schema are already built); subscribing to brokers gets its own abstraction, drawing on the DishtaYantra project's
-> publisher and subscriber layer (section 16.3). Other brokers wait (section 16.9). Package names
-> below were checked to exist; licence and maintenance are checked when each is adopted.
+## 16. Brokers and message formats
 
-### 16.1 What exists
+> **Status: partly built** ([Roadmap](Roadmap.md) L65 to L67). Built: the decoder registry, the broker
+> abstraction with Kafka moved onto it unchanged, option declarations with authentication and TLS
+> profiles, JSON hardened, Protobuf (through the Schema Registry and with a fixed descriptor, for
+> values and keys), Kafka completed (headers, tombstones, `read_committed`, start at a time, lag) and
+> the container test bench for Kafka. Still a plan: **ActiveMQ** (Classic, then Artemis; section 16.5),
+> Redpanda and Apicurio in the test bench, and a check of each Kafka-compatible platform other than
+> Apache Kafka itself. Owner decisions (2026-11-30): **Kafka and ActiveMQ are the brokers for now**,
+> and **JSON and Protobuf the formats for now** (Avro and JSON Schema were already built); subscribing
+> to brokers has its own abstraction, drawing on the DishtaYantra project's publisher and subscriber
+> layer (section 16.3). Other brokers wait (section 16.9).
 
-- One broker kind, `kafka` (section 8): a Data Connectors connection (`sajha/connectors/broker.py`)
-  and a source kind (`sajha/streams/sources/kafka.py`). Partitions are assigned by hand and nothing
-  is committed, so reading never changes the broker.
-- One decoding function, `broker.decode`: the Confluent Schema Registry wire format (Avro and JSON
-  Schema decoded; Protobuf returned as a stub), else JSON, else text, else a size-marked binary stub.
-  It lives inside the Kafka module, and keys and values are decoded the same way.
-- No broker abstraction: the Kafka source talks to `confluent-kafka` directly, so a second broker
-  would repeat the connection, allowlist, topic listing, start position, masking and health code.
+### 16.1 What is built
+
+| Part | Where | What it is |
+|---|---|---|
+| Decoder registry | `sajha/streams/decoders/__init__.py` | `Decoder`, `register_decoder(name, cls)`, `Chain`, `DecodeContext`, the failure stub, count and metric |
+| Built-in decoders | `sajha/streams/decoders/builtin.py`, `protobuf.py` | `confluent` (Avro, JSON Schema, Protobuf through the registry), `json`, `protobuf` (a fixed descriptor), `text`, `binary` |
+| Schema Registry client | `sajha/streams/decoders/registry.py` | moved unchanged from the Kafka module; Protobuf schemas fetched as serialized descriptors |
+| Broker abstraction | `sajha/streams/brokers/base.py`, `__init__.py` | `BrokerDriver`, `register_broker(kind, cls)`, `Option`, `Profile`, `Capabilities`, `Destination`, `Start`, `Subscription`, `RawMessage`, `BrokerReader`, `QueueReader`, `Reconnecting` |
+| Shared decoding options | `sajha/streams/brokers/decoding.py` | the options every broker kind has for its decoder chains, and which chains apply to one destination |
+| Kafka driver | `sajha/streams/brokers/kafka.py` | the only module that imports `confluent-kafka`: options, profiles, `KafkaReader` |
+| Generic source | `sajha/streams/sources/broker.py` | `BrokerSource(StreamSource)`, registered per broker kind; `KafkaSource` (`sajha/streams/sources/kafka.py`) is it with Kafka's form |
+| Connector calls | `sajha/connectors/broker.py` | what the connector tools and the admin page call (list, describe with lag, test), and field masking |
+| Test bench | `tests/broker_bench.py` | one fixture over broker kinds, skipped when absent, with a "broker unchanged" check |
 
 ### 16.2 Principles
 
@@ -937,9 +972,9 @@ These carry over from Kafka and bind every broker kind:
    registration through `register_source_kind` (section 1A), so a broker is a plug-in, not a fork.
 3. **Decoding is separate from brokers.** A decoder registry turns bytes plus headers into a value;
    every broker kind uses the same chain, and a connection or topic names its chain.
-4. **Everything is visible.** Each event says how it was decoded when it was not plain JSON, a value
-   that fails to decode becomes a size-marked stub with the reason, and decode failures are counted
-   and raised as a notice.
+4. **Everything is visible.** Each event says how it was decoded when it was not plain JSON or text, a
+   value that fails to decode becomes a size-marked stub with the reason, and decode failures are
+   counted and raised as a notice.
 5. **SAJHA observes; it does not process.** DishtaYantra consumes and acknowledges, because it runs
    pipelines with exactly-once delivery. SAJHA only reads for agents. So SAJHA takes DishtaYantra's
    structure but none of its acknowledgement, commit or exactly-once machinery.
@@ -964,24 +999,48 @@ carry over, adapted to the principles above:
 
 ### 16.4 The subscription abstraction
 
-The planned package is `brokers` under `sajha/streams` (driver, reader, envelope, registry), with
-decoders beside it. The parts:
+As built, in `sajha/streams/brokers/` (driver, reader, envelope, registry) with the decoders beside
+it in `sajha/streams/decoders/`:
 
-- **`BrokerDriver`**, one per broker kind, registered with `register_broker(kind, cls)`, which is
-  pluggable as source kinds are. It declares `OPTIONS` (name, type, default, secret or not, help)
-  and `CAPABILITIES`. It provides `test(conn)`, `list_destinations(conn, pattern)`,
-  `describe_destination(conn, dest)` and `open(conn, subscription) -> BrokerReader`.
-- **`Subscription`**: the destination URI; the start (`now`, `earliest`, `last:N`, `seconds:S`,
-  `time:T`, or a stored position); an optional broker-side selector; partitions where they exist;
-  the decoder chain; and where the event key comes from (message key, a header, or a field path).
+- **`BrokerDriver`**, one per broker kind, registered with `register_broker(kind, cls)`, pluggable as
+  source kinds are: registering a driver also makes the kind a Data Connectors kind of the `stream`
+  family and registers a source kind of the same name over it, unless one exists (Kafka's has its own
+  form). It declares `OPTIONS` (each an `Option`: name, type, default, secret or not, help, choices,
+  form group), `PROFILES` (authentication and TLS profiles: what each sets, which options and secrets it
+  needs) and `CAPABILITIES`, and provides `test(conn)`, `list_destinations(conn, pattern)`,
+  `describe_destination(conn, dest)` and `open(conn, subscription) -> BrokerReader`. The driver module
+  is the only place the broker's library is imported, and only when a connection is used.
+- **Option declarations do the work of a schema.** `BrokerDriver.validate` checks a connection record
+  when it is saved or loaded: an unknown option is refused with the nearest match ("did you mean
+  `client_id`?"), a credential given as an option is pointed to `secrets`, types and choices are
+  checked, and a profile's needs are required. The same declaration is the connection form on the Data
+  Connectors page (`/api/connectors/kinds` returns it per broker kind) and the lint rule
+  `broker-connection` ([Tool Quality](Tool%20Quality.md) section 3).
+- **`Subscription`**: the `Destination` (a URI, `kafka://orders`, `activemq://topic/prices`,
+  `activemq://queue/trades`; a bare name is a topic of the connection's kind); the `Start` (`now`,
+  `earliest`, `last:N`, `seconds:S`, `time:T` with T in epoch seconds or ISO 8601), used when there is no
+  stored position; the stored position, which wins; an optional broker-side `selector`; partitions where
+  they exist; whether the topic is materialized; per-subscription options.
 - **`BrokerReader`**: `poll(max_messages, timeout) -> [RawMessage]`, `position()`, `seek(position)`,
-  `close()`, `health()`. Readers are pull-based. A broker that pushes (STOMP listeners) is adapted
-  with a bounded queue, so the source loop stays the same `tick` it is today.
-- **`RawMessage`**, the envelope every broker produces: destination, partition, offset or message
-  id, broker timestamp, key bytes, value bytes, headers, content type, redelivered flag, size.
-- **Capabilities** a driver declares, which decide what SAJHA offers on it:
+  `close()`, `health()`, with the lifecycle of DishtaYantra's subscriber (`open`, `suspend`, `resume`,
+  `close`; states new, open, suspended, failed, closed), `mark_failed` and `failure_reason`, and no
+  acknowledgement method. A reader that fails part-way through a poll raises `ReaderError` carrying
+  what it read before the failure, so it is still emitted. Readers are pull-based. A broker that pushes
+  (STOMP listeners) is adapted with **`QueueReader`**: the listener thread calls `offer`, `poll` drains a
+  bounded queue, and when the queue is full the oldest message is dropped and counted (`take_dropped`
+  gives the count for a gap), since SAJHA never holds back an acknowledgement to apply back-pressure.
+- **`Reconnecting`** wraps every reader the source opens: after a failure it closes the reader and
+  reopens it after a backoff (1 s, doubling to 60 s), from the failed reader's last position, so
+  nothing the broker still has is skipped or repeated. Its health (attempts, reconnects, the next retry)
+  is the source's, and a source failing for a minute raises `streams.source_down:<topic>` as before.
+- **`RawMessage`**, the envelope every broker produces: destination, partition and offset (or a
+  message id), broker timestamp, key bytes, value bytes, headers, content type, redelivered flag, size.
+- **Capabilities** a driver declares (`Capabilities`: `replay`, `start_at_time`, `resume`,
+  `server_side_filter`, `keys`, `headers`, `lag`, `depth`, `browse`, `partitions`, `push`, `tombstones`,
+  `destination_types`), which decide what SAJHA offers on it. Kafka's are built; the ActiveMQ columns
+  are the plan:
 
-| Capability | Kafka | ActiveMQ Classic | ActiveMQ Artemis |
+| Capability | Kafka (built) | ActiveMQ Classic (plan) | ActiveMQ Artemis (plan) |
 |---|---|---|---|
 | Replay from a past position (`earliest`, `last:N`) | yes (offsets) | queues: browse what is waiting; topics: no, unless retroactive consumers are configured | queues: browse; topics: no |
 | Start at a time | yes (`offsets_for_times`) | no (filtered after reading) | no |
@@ -992,29 +1051,70 @@ decoders beside it. The parts:
 | Lag or depth | yes (end offsets) | queue depth (statistics plugin or Jolokia) | queue depth (management API) |
 | Non-destructive read of a queue | not applicable | browse subscription | AMQP 1.0 receiver in "copy" distribution mode |
 
-- **`BrokerSource(StreamSource)`**: one generic source kind that drives any `BrokerReader`: decode,
-  key, filter, mask, conflate, emit, store the position, report health and lag. `KafkaSource`
-  becomes `BrokerSource` with the Kafka driver, with unchanged behaviour (Kafka's existing tests stay
-  as they are and must still pass).
-- **Data Connectors**: the `kafka` kind keeps its tools, and `activemq` gets the same three. The
-  connection form is generated from the driver's `OPTIONS`.
+- **`BrokerSource(StreamSource)`** (`sajha/streams/sources/broker.py`): one generic source that drives
+  any reader: it resolves the connection and the destination (checked against the allowlist), decodes
+  the value and the key through their chains, takes the event key from the message key or, with
+  `stream.source.key_from`, from a header (`header:<name>`) or a field (`field:<path>`), masks the value
+  and the headers, marks tombstones, emits, stores the reader's position, and reports health (the
+  reader's state, lag, the decoder chains and decode failures). `KafkaSource` is `BrokerSource` with the
+  Kafka driver and Kafka's form; its behaviour is unchanged (Kafka's existing tests pass as they were).
+- **Data Connectors**: the `kafka` kind keeps its tools; the connection form shows the driver's
+  options, grouped, beside the fields every broker kind shares (servers, user, password reference,
+  allowed topics, masking).
+
+**For the next driver (ActiveMQ).** The interface was shaped for it: a STOMP subscription is a
+`QueueReader` its listener offers into (with the broker's prefetch bounding what arrives); a queue is a
+destination type the driver lists in `destination_types` and reads only with a browse subscription
+(`browse`), so a queue the driver cannot browse is not offered; a JMS selector is `Subscription.selector`,
+pushed to the broker by a driver that declares `server_side_filter` (the source passes it through and
+does no filtering of its own); a driver without `replay` treats a start it cannot honour as `now` and says so in its health, and a
+driver without `resume` returns `{}` from `position()`; message ids take the place of offsets
+(`RawMessage.message_id`, and events carry `message_id` instead of `partition` and `offset`).
 
 ### 16.5 The brokers for now: Kafka and ActiveMQ
 
-**Kafka (complete it):**
+**Kafka (completed; built):**
 
-- Run through the abstraction with no change in behaviour.
-- Kafka-compatible platforms, verified and documented with authentication profiles: Redpanda, Amazon
-  MSK (SASL/SCRAM, IAM through `aws-msk-iam-sasl-signer-python`), Confluent Cloud (API key over
-  SASL/PLAIN), Azure Event Hubs' Kafka endpoint, WarpStream.
-- Headers exposed on every event and maskable. Keys decoded through their own chain (often a string
-  or an Avro key).
-- Tombstones (a null value) remove the key from the state view, so a compacted topic reads as a table.
-- `isolation.level=read_committed` as an option, so aborted transactional messages are not shown.
-- Start at a time through `offsets_for_times`.
-- Per-partition lag shown in `describe_topic` and the Topics page.
+- Runs through the abstraction with no change in behaviour: `KafkaSource` is the generic source over
+  the Kafka driver, and Kafka's tests from before the abstraction pass unchanged.
+- **Headers** on every event that has them (`headers`, an object; a header that is not UTF-8 is a
+  size-marked stub, a repeated name a list), masked by the connection's rules as values are (a rule's
+  glob names a header). Off with the connection option `headers: false` or `streams.brokers.headers`.
+- **Keys** through their own chain (`key_decoders`, per topic `topic_key_decoders`), so a Protobuf or
+  Avro key decodes as a value does.
+- **Tombstones**: a message with no value is an event with `"tombstone": true` and `"value": null`, and it
+  removes its key from the state view, so a compacted topic reads as a table. Off with the connection
+  option `tombstones: false` or `streams.brokers.tombstones` (the event then stays in the state view).
+- **`read_committed`** (default `true`, which is also the client library's default): messages of aborted
+  transactions are not shown; `false` shows them (`isolation.level=read_uncommitted`).
+- **Start at a time**: the connection option `start` (or `stream.source.start` in a tool over one topic)
+  takes `now`, `earliest`, `last:N`, `seconds:S` or `time:T`; `time:T` and `seconds:S` go through
+  `offsets_for_times` per partition (a partition with nothing at or after T starts at its head). Without
+  it, a peek topic starts at the last messages and a materialized topic at the earliest, as before.
+- **Lag**: `<id>__describe_topic` gives each partition's `stream_offset` (the next offset SAJHA's stream
+  of the topic will read, from its stored position) and `lag` (the high offset minus it), and the total;
+  the Topics page shows the lag by partition of a topic whose source runs on that worker. A topic no
+  stream has read has no lag. Describe also names the topic's `destination` URI and its decoder chains.
+- **Kafka-compatible platforms** through the authentication and TLS profiles (`options.auth_profile`;
+  each secret is a reference: `env:`, `file:` or `db:`):
 
-**ActiveMQ (new): Classic 5.x and 6.x, and Artemis**, over STOMP with `stomp.py`, as DishtaYantra
+| Profile | Sets | Needs | For |
+|---|---|---|---|
+| `plaintext` | `PLAINTEXT` | none | a local or private network |
+| `tls` | `SSL` | (optional) `ssl_ca_location` | TLS, no client authentication |
+| `mtls` | `SSL` | `ssl_certificate_location`, `secrets.ssl_key_pem` (and `secrets.ssl_key_password` when the key is encrypted) | mutual TLS |
+| `sasl_plain` | `SASL_SSL`, `PLAIN` | `sasl_username`, `secrets.sasl_password` | Confluent Cloud (API key and secret), Azure Event Hubs' Kafka endpoint (user `$ConnectionString`, the connection string as the password, port 9093), WarpStream |
+| `sasl_scram_256`, `sasl_scram_512` | `SASL_SSL`, `SCRAM-SHA-256` or `-512` | `sasl_username`, `secrets.sasl_password` | Redpanda, Amazon MSK with SCRAM |
+| `oauthbearer` | `SASL_SSL`, `OAUTHBEARER` (OpenID Connect client credentials) | `oauth_token_endpoint_url`, `oauth_client_id`, `secrets.oauth_client_secret`; optional `oauth_scope`, `oauth_extensions` (Confluent Cloud: `logicalCluster`, `identityPoolId`) | an identity provider's tokens |
+| `msk_iam` | `SASL_SSL`, `OAUTHBEARER` signed by `aws-msk-iam-sasl-signer-python` (imported only for this profile) | `aws_region`; AWS credentials from the environment as for any AWS SDK | Amazon MSK with IAM |
+
+  `ssl_endpoint_identification: none` turns off the host-name check of the broker certificate (on by
+  default). **Verified** against real brokers: Apache Kafka (Confluent's cp-kafka 7.6.0 image, and the
+  Apache image 3.9.1 for transactions) with `plaintext`. The other profiles are checked only for the
+  client configuration they produce (`tests/test_stream_brokers.py`); Redpanda, Amazon MSK, Confluent
+  Cloud, Event Hubs and WarpStream are documented, not verified.
+
+**ActiveMQ (plan, not built): Classic 5.x and 6.x, and Artemis**, over STOMP with `stomp.py`, as DishtaYantra
 does, and AMQP 1.0 with `python-qpid-proton` where Artemis needs it:
 
 - **Topics:** a non-durable subscription with `ack: auto` on a subscription SAJHA owns. It changes
@@ -1045,34 +1145,62 @@ does, and AMQP 1.0 with `python-qpid-proton` where Artemis needs it:
 ### 16.6 Message formats
 
 Owner decision (2026-11-30): **JSON and Protobuf for now.** Avro and JSON Schema through the
-Confluent Schema Registry are already built and stay as they are. Every other format waits.
+Confluent Schema Registry were already built and are unchanged. Every other format waits.
 
-All formats go through one decoder registry (`register_decoder(name, cls)`, pluggable), so a later
-format is one more decoder. A connection or topic names its chain, for example
-`["confluent", "protobuf", "json", "text"]`; the default chain behaves as today. Each decoder gets
-the bytes, the headers and the content type, and either claims the message or passes it on.
+All formats go through one decoder registry (`register_decoder(name, cls)`, pluggable; a decoder is a
+`Decoder` subclass whose `decode(raw, ctx)` returns a value, or `PASS` to hand the message on, and may
+declare `validate(options, part)`), so a later format is one more decoder. A **decoder chain** is a list
+of decoder names, given as a list, a comma list, or the name of a chain configured under
+`streams.decoders.chains.<name>`; each decoder gets the bytes, the headers and the content type and
+either claims the message or passes it on. The default chain is `confluent, json, text, binary`
+(`streams.decoders.chains.default` replaces it) and decodes as Kafka always has.
 
-| Format | How it is recognised | What the batch builds | Package |
+**Which chain applies** to a destination, most specific first: the stream source's own settings (a tool
+over one topic: `value_decoders`, `key_decoders`, `json_lines`, `protobuf_message_type`,
+`protobuf_key_message_type`), the connection's per-topic options (`topic_value_decoders`,
+`topic_key_decoders`, `topic_message_types`: objects of topic glob to chain or message type;
+`json_lines_topics`: topic globs), the connection's `value_decoders` and `key_decoders`, the default.
+A chain naming an unknown decoder, or a `protobuf` decoder whose descriptor file or message type does
+not load, is refused when the connection is saved.
+
+| Decoder | Recognises | Does | Package |
 |---|---|---|---|
-| JSON | content type, or content starting as JSON | moved into a decoder unchanged; the charset taken from the content type; a size cap and a depth cap; numbers too large for a float kept as text; JSON Lines (one record per line) as an option per topic | none |
-| Protobuf through the Confluent Schema Registry | magic byte 0, a schema id, schema type `PROTOBUF` | the message-index prefix read first; the schema fetched as a serialized descriptor and turned into a message class at run time, with imports resolved and the classes cached by schema id; no compiler; output as JSON with the field names of the schema | `protobuf` |
-| Protobuf with a fixed schema | named in the topic or connection: a descriptor set file (`.desc`, made by `protoc --descriptor_set_out`) and the message type | for topics without a registry; the descriptor is loaded once, at validation | `protobuf` |
-| Text, binary stub | UTF-8, else not | unchanged: the end of the chain | none |
-| Confluent wire format: Avro, JSON Schema | magic byte 0, schema id | built (8.17.0); moved into a decoder unchanged | `fastavro` |
+| `confluent` | magic byte 0 and a four-byte schema id | Avro (`fastavro`) and JSON Schema as before; Protobuf through the registry (below); without a registry or with an unknown id, the stub `{"_encoded": "schema-registry", "schema_id", "bytes", "note" or "error"}` | `fastavro` for Avro, `protobuf` |
+| `json` | text that starts like JSON, in the charset of the content type (UTF-8 when none) | integers beyond 2^53 and numbers too large for a float kept as text (`streams.decoders.json.big_numbers_as_text`); a depth cap (`streams.decoders.max_depth`); NaN and Infinity are not JSON and stay text; with `json_lines` (per topic) a value is one record per line, returned as a list | none |
+| `protobuf` | a topic named for it: a descriptor set file (`protobuf_descriptor_file`, made by `protoc --descriptor_set_out`) and a message type (`protobuf_message_type` for values, `protobuf_key_message_type` for keys, `topic_message_types` per topic) | parses the bytes as that message; passes a message whose content type is JSON or text; the file is loaded once (and again when it changes) and checked when the connection is saved | `protobuf` |
+| `text` | UTF-8 (or the content type's charset) | the text, unchanged | none |
+| `binary` | anything | a size-marked stub with a short base64 preview: the end of a chain | none |
 
-For both formats:
+**Protobuf through the Confluent Schema Registry.** After the schema id, the message-index prefix is
+read (zig-zag varints; a single 0 means the first message), so any top-level or nested message of the
+schema decodes. The schema is fetched as a serialized `FileDescriptorProto`
+(`/schemas/ids/<id>?format=serialized`), each reference by its subject version and id the same way,
+and well-known imports (`google/protobuf/*.proto`) are taken from the `protobuf` package; all go into a
+descriptor pool of the schema's own, and the message class is built at run time
+(`message_factory.GetMessageClass`), with no compiler, cached by registry URL, schema id and message
+index. `<id>__describe_topic` lists a Protobuf subject's top-level messages. Verified against Confluent
+Schema Registry 7.6.0 with a reference and a `Timestamp` import.
 
-- Every decoder works within a size cap and a time cap. A failure becomes a stub with the reason.
-- Decoded events carry `_decoded_by` (for example `confluent-protobuf`, `protobuf-fixed`) when they
-  were not plain JSON.
-- A topic's decode failures are counted in a metric labelled by topic and decoder, and shown on the
-  Topics page.
-- Message keys go through their own chain; a Protobuf key is decoded the same way.
-- Protobuf values follow the standard JSON mapping: 64-bit integers as text, enums by name, default
-  values included so the state view has stable columns.
-- On ActiveMQ, a BytesMessage goes through the same chain, so Protobuf or JSON in its body decodes
-  as on Kafka. A TextMessage is JSON or text. MapMessage and ObjectMessage wait (ObjectMessage is
-  never deserialized).
+**For every format:**
+
+- **Caps.** A key or value larger than `streams.decoders.max_bytes` is not given to a decoder (it becomes
+  a stub with the reason); a decode slower than `streams.decoders.max_ms` becomes a stub. The time cap is
+  checked when the decoder returns (a decoder is not interrupted, and time spent fetching a schema from
+  the registry is not counted), so the size cap is what bounds the work.
+- **Failures** become a size-marked stub with the reason (`{"_encoded": "<decoder>", "bytes", "error"}`),
+  are counted in `sajha_stream_decode_failures_total{topic, decoder}` and per topic on the worker
+  (`describe_topic` and the Topics page show them), and raise the notice
+  `streams.decode_failures:<topic>` at most every five minutes ([System Notices](System%20Notices.md)).
+- **`_decoded_by`**: an event whose key or value was not decoded as plain JSON or text says how, for
+  example `"_decoded_by": {"value": "confluent-protobuf"}` (also `confluent-avro`, `confluent-json`,
+  `protobuf-fixed`, `json-lines`, `binary`).
+- **Protobuf output** follows the standard JSON mapping with the schema's field names: 64-bit integers
+  as text, enums by name, and fields without presence included at their defaults, so the state view has
+  stable columns. `streams.decoders.protobuf.enabled: false` turns Protobuf decoding off (registry
+  Protobuf values then stay stubs that say so).
+- On ActiveMQ (plan), a BytesMessage goes through the same chain, so Protobuf or JSON in its body
+  decodes as on Kafka. A TextMessage is JSON or text. MapMessage and ObjectMessage wait (ObjectMessage
+  is never deserialized).
 
 **Later formats** (one decoder each, no change to the abstraction): CloudEvents, Apicurio, fixed-schema
 Avro, XML (`defusedxml`), CSV, MessagePack, CBOR, compression headers outside Kafka (Kafka's
@@ -1080,32 +1208,37 @@ compression is handled by its client already), AWS Glue and Azure registries.
 
 ### 16.7 Shared work the batch needs
 
-1. **Decoder registry**, with the current decoding moved into it unchanged (Kafka's tests are the
-   check).
-2. **Broker abstraction** (section 16.4), with Kafka moved onto it unchanged.
-3. **Option declarations** per driver, generating the connection form, validation, lint rules and
-   the Configuration Reference rows. Unknown options are refused with the nearest match.
-4. **Authentication and TLS profiles** in the connection record, as secret references only:
-   SASL/PLAIN, SASL/SCRAM, OAUTHBEARER, MSK IAM, mTLS, STOMP user and password.
-5. **Container test bench:** Kafka (Confluent and Redpanda), a Schema Registry, Apicurio, ActiveMQ
-   Classic and Artemis. One fixture; a test is skipped when its container is absent; a "broker
-   unchanged afterwards" check per kind (offsets for Kafka, queue depth and consumer count for
+1. **Decoder registry**, with the decoding moved into it unchanged. *Built.*
+2. **Broker abstraction** (section 16.4), with Kafka moved onto it unchanged. *Built.*
+3. **Option declarations** per driver, generating the connection form, validation and the lint rule;
+   unknown options are refused with the nearest match. *Built.* The `streams.*` keys are in the
+   Configuration Reference; a connection's options are its driver's declaration (served by
+   `/api/connectors/kinds`), described in section 16.5 and [Data Connectors](Data%20Connectors.md)
+   section 9.1.
+4. **Authentication and TLS profiles** in the connection record, as secret references only: SASL/PLAIN,
+   SASL/SCRAM, OAUTHBEARER, MSK IAM, mTLS (*built* for Kafka); STOMP user and password (plan, with
    ActiveMQ).
-6. **Console:** the connection form per kind; on the Topics page, the decoder chain, decode errors,
-   the selector, and lag or queue depth.
-7. **Docs:** this guide as built, Data Connectors (the `activemq` kind), the Configuration
-   Reference, Tutorial 55 (an ActiveMQ step and a Protobuf topic), glossary terms (broker driver,
-   decoder chain, selector, browse subscription).
+5. **Container test bench** (`tests/broker_bench.py`): one fixture, `broker_bench`, over the kinds a test
+   names; a test is skipped when its container is absent; a "broker unchanged afterwards" check per kind.
+   *Built* for Kafka (no consumer group of SAJHA's and no committed offset on the bench's topics), a
+   Kafka that runs transactions on one node, and a Schema Registry. Plan: Redpanda, Apicurio, ActiveMQ
+   Classic and Artemis (queue depth and consumer count unchanged).
+6. **Console:** the connection form per kind (*built*); on the Topics page, the decoder chains, decode
+   failures and lag (*built*), the selector and queue depth (plan, with ActiveMQ).
+7. **Docs:** this guide as built, Data Connectors, the Configuration Reference, Tutorial 55 (a Protobuf
+   topic; an ActiveMQ step is plan), glossary terms (broker driver, decoder chain, authentication profile,
+   broker test bench; selector and browse subscription come with ActiveMQ).
 
 ### 16.8 Order of work, in one batch
 
-1. The decoder registry and the broker abstraction, with Kafka moved over unchanged.
-2. Option declarations, profiles and the test bench.
+1. The decoder registry and the broker abstraction, with Kafka moved over unchanged. *Built.*
+2. Option declarations, profiles and the test bench. *Built* (the bench for Kafka and a Schema Registry).
 3. The formats: JSON hardened (caps, charset, JSON Lines); Protobuf through the registry and with a
-   fixed descriptor, for values and keys.
+   fixed descriptor, for values and keys. *Built.*
 4. ActiveMQ Classic topics and queue browse (JSON and Protobuf bodies), then Artemis, then selectors.
+   *Plan.*
 5. Kafka completed: Kafka-compatible platforms, headers, tombstones, `read_committed`, starting at a
-   time.
+   time. *Built*, with the platforms other than Apache Kafka documented but not verified.
 
 The batch ends as the streaming wave's releases have: the full suite, a drill against real
 containers (Kafka, Redpanda, ActiveMQ Classic, Artemis), the guide's as-built pass, the tutorial

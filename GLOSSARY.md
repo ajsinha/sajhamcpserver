@@ -341,6 +341,11 @@ Written for someone who does *not* already know the field. Where a term has a ge
 | **Stop reason** | The field of every stream result that says why it ended: an event, row or byte limit, the wait elapsing, being caught up, a gap, a source error or cancellation. |
 | **Stream hint** | A `notifications/resources/updated` for a stream topic's or stream watch's resource URI (`sajha://streams/...`), rate-limited, telling a client there is news to read; coalesced, never the data itself. |
 | **Configuration ceiling** (*streams*) | The rule of the Streams settings page: configuration sets the most a feature or limit may be; an administrator may switch a feature off or tighten a limit at runtime, on every worker, and restore it, never go beyond what is configured. |
+| **Broker driver** | The class that connects SAJHA to one kind of message broker (`BrokerDriver`, registered with `register_broker`): it declares the connection options, authentication profiles and capabilities, and opens readers that never acknowledge or commit; registering one makes its kind a Data Connectors kind and a stream source kind. |
+| **Decoder chain** | The ordered list of decoders (registered with `register_decoder`) that a broker connection or topic names for message values or keys: each decoder in turn claims the bytes or passes them on, and a failure becomes a stub with the reason; the default is `confluent, json, text, binary`. |
+| **Authentication profile** (*brokers*) | A named set of a broker connection's security settings (`options.auth_profile`, such as `sasl_plain`, `sasl_scram_512`, `oauthbearer`, `mtls` or `msk_iam`) that also says which options and secret references the connection then needs. |
+| **Tombstone** (*streams*) | A broker message with a key and no value; it removes its key from the stream topic's state view, so a compacted topic reads as a table. |
+| **Broker test bench** | The test fixture (`tests/broker_bench.py`) that runs tests against real broker containers of each kind, skips a test when its container is absent, and checks after each test that the broker is unchanged. |
 
 ---
 

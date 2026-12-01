@@ -433,14 +433,23 @@ def parse(raw: Any) -> Connection:
         raise ConnectorConfigError('allow: expected {schemas, tables, deny_tables}')
     _unknown(allow, ('schemas', 'tables', 'deny_tables', 'topics'), 'allow')
     if KINDS[kind] == 'stream':
-        if not options.get('bootstrap_servers'):
+        if kind == 'kafka' and not options.get('bootstrap_servers'):
             raise ConnectorConfigError('options.bootstrap_servers: the broker addresses (host:port, ...) are required')
+        # the kind's driver declares its options: unknown ones are refused with the nearest match
+        from sajha.streams.brokers import driver_class
+        drv = driver_class(kind)
+        if drv is None:
+            raise ConnectorConfigError(f'kind {kind}: no broker driver is registered for it')
+        problems = drv.validate(options, _secrets(raw.get('secrets')))
+        if problems:
+            raise ConnectorConfigError('; '.join(problems[:6]) + (f' (and {len(problems) - 6} more)'
+                                                                  if len(problems) > 6 else ''))
         if allow.get('tables') or allow.get('schemas'):
             raise ConnectorConfigError('allow: a broker connection allows topics (allow.topics), not tables')
         # the topic allowlist: nothing is exposed until a topic (or glob) is named
         allow = dict(allow, tables=_str_list(allow.get('topics'), 'allow.topics') or ['__none__'])
     elif allow.get('topics'):
-        raise ConnectorConfigError('allow.topics: only broker connections (kind kafka) have topics')
+        raise ConnectorConfigError('allow.topics: only broker connections (the stream kinds, such as kafka) have topics')
     tools = raw.get('tools') or {}
     if not isinstance(tools, dict) or any(k not in TOOL_SWITCHES for k in tools):
         raise ConnectorConfigError(f'tools: switches from {", ".join(TOOL_SWITCHES)}')

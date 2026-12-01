@@ -373,18 +373,27 @@ connector searches a store the enterprise already has.
 
 ### 9.1 Message brokers (kind `kafka`)
 
-A `kafka` connection offers a broker's topics. It is the `stream` family: its record holds
-`options.bootstrap_servers` (required), `security_protocol`, `sasl_mechanism`, `sasl_username`,
-`client_id`, `schema_registry_url` and `schema_registry_user`, and `secrets.sasl_password` and
-`secrets.schema_registry_password` as references (with a registry, Avro and JSON Schema values are
-decoded; `fastavro` is needed for Avro); `allow.topics` (globs) is the topic
-allowlist, nothing is offered until a topic is named, broker-internal topics (`__...`) never are,
+A `kafka` connection offers a broker's topics. It is the `stream` family, and its options are declared
+by its broker driver (`sajha/streams/brokers/kafka.py`; [Streaming Tools](Streaming%20Tools.md)
+section 16.4): `options.bootstrap_servers` (required), `client_id`, an authentication profile
+(`auth_profile`) or `security_protocol`, `sasl_mechanism` and `sasl_username`, OAUTHBEARER and TLS
+settings, `schema_registry_url` and `schema_registry_user`, decoder chains and Protobuf descriptors,
+and the reading options `start`, `read_committed`, `headers` and `tombstones`; secrets (`sasl_password`,
+`oauth_client_secret`, `ssl_key_pem`, `ssl_key_password`, `schema_registry_password`) are references.
+Every option is in [Streaming Tools](Streaming%20Tools.md) sections 16.5 and 16.6, and the admin
+form lists them from the declaration (`GET /api/connectors/kinds`). An unknown option or secret is
+refused when the record is saved, naming the nearest declared one, as is a profile without what it
+needs or a decoder chain that does not load. With a registry, Avro, JSON Schema and Protobuf values
+are decoded (`fastavro` is needed for Avro, `protobuf` for Protobuf). `allow.topics` (globs) is the
+topic allowlist, nothing is offered until a topic is named, broker-internal topics (`__...`) never are,
 and `allow.deny_tables` refuses globs. `masking` rules name event fields (a glob over top-level
-field names, or a dotted path such as `customer.email`) and apply to every value before it is
-stored. The driver is `confluent-kafka` (`sajha/connectors/broker.py`), imported only when used.
+field names, or a dotted path such as `customer.email`) and apply to every value, and to message
+headers by name, before it is stored. The client library is `confluent-kafka`, imported only when used;
+`sajha/connectors/broker.py` is what the tools and the admin page call.
 
 Generated tools: `<id>__list_topics` and `<id>__describe_topic` (partitions with their low and high
-offsets, the message count, whether the topic's stream is enabled and materialized), both
+offsets, the message count, whether the topic's stream is enabled and materialized, the topic's
+decoder chains, and per partition the lag of SAJHA's stream once one has read it), both
 ordinary connector tools; and `<id>__stream`, a streaming tool over one topic whose behaviour,
 switches and pages are owned by [Streaming Tools](Streaming%20Tools.md) (section 8 there). The
 admin page's catalog browser lists a broker connection's topics, and its describe shows one.
@@ -471,7 +480,8 @@ API Import. The catalog and the pools are per process.
   vector only (its server-side embedding functions are not used).
 * Snowflake, BigQuery and Databricks are tested with mocked DB-API connections; PostgreSQL,
   MySQL, SQLite and DuckDB against real databases; Kafka against a single-node broker when one
-  answers (`tests/test_streams_kafka.py`).
+  answers (`tests/test_streams_kafka.py`, and the broker test bench in
+  `tests/test_streams_kafka_formats.py`).
 * A change feed (section 8A) sees only what moves its high-water mark: no deletes, and no change
   that leaves the watermark column alone.
 * Broker connections read only: no produce to a topic and no broker administration. Pulsar is not a

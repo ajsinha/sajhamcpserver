@@ -1061,7 +1061,10 @@ Settings page (`/admin/streams/settings`) can switch a **switch** off, lower a *
 configuration ceiling). Streams run on every `state.backend`: `memory` (one worker), `redis` or
 `database` (whose waiting reads on other workers wake up to one `state.database.poll_interval_ms`
 late); on `database` without the log tables they stay off with a notice. Kafka connections are records in Data Connectors (kind
-`kafka`). Design and behaviour: [Streaming Tools](../architecture/Streaming%20Tools.md).
+`kafka`); a connection's own options (authentication profile, TLS, registry, decoder chains, `start`,
+`read_committed`, `headers`, `tombstones`) are declared by its broker driver and checked when it is
+saved ([Streaming Tools](../architecture/Streaming%20Tools.md) §16.5 and §16.6). Design and behaviour:
+[Streaming Tools](../architecture/Streaming%20Tools.md).
 
 | Key | Default | Kind | Purpose |
 |-----|---------|------|---------|
@@ -1115,6 +1118,14 @@ late); on `database` without the log tables they stay off with a notice. Kafka c
 | `streams.ttl.cursor_max_age_seconds` | `86400` | max (lower at runtime) | A cursor older than this is refused. |
 | `streams.ttl.topic_idle_seconds` | `3600` | max (lower at runtime) | A topic's whole log is deleted this long after its last use. |
 | `streams.ttl.state_key_seconds` | `86400` | max (lower at runtime) | A state view entry expires this long after its last event. |
+| `streams.brokers.headers` | `true` | switch (off at runtime) | Message headers on broker events (masked by the connection's rules); a connection can also turn them off (`options.headers: false`). |
+| `streams.brokers.tombstones` | `true` | switch (off at runtime) | A broker message with no value is a tombstone that removes its key from the state view; a connection can also turn it off (`options.tombstones: false`). |
+| `streams.decoders.max_bytes` | `1048576` | max (lower at runtime) | A broker key or value larger than this is not given to a decoder; it becomes a stub with the reason. |
+| `streams.decoders.max_ms` | `1000` | max (lower at runtime) | A decode slower than this becomes a stub (checked when the decoder returns; schema fetches are not counted). |
+| `streams.decoders.max_depth` | `64` | max (lower at runtime) | JSON nested deeper than this becomes a stub. |
+| `streams.decoders.json.big_numbers_as_text` | `true` | switch (off at runtime) | Integers beyond 2^53 and numbers too large for a float are kept as text, so no client loses precision. |
+| `streams.decoders.protobuf.enabled` | `true` | switch (off at runtime) | Protobuf decoding (through the Schema Registry and with a descriptor file); off, Protobuf values stay stubs that say so. |
+| `streams.decoders.chains.<name>` | none | live | A named decoder chain, a comma list of decoder names (`"confluent, protobuf, json, text"`), which a connection or topic can name; `streams.decoders.chains.default` replaces the default `confluent, json, text, binary`. Not in `SPEC` (read with `_get`), so not on the Settings page. |
 
 ## Studio: Describe a tool
 

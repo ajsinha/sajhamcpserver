@@ -32,6 +32,11 @@ def driver_installed(kind: str) -> bool:
         return installed('confluent_kafka')
     d = DRIVERS.get(kind)
     if d is None:
+        from sajha.connectors.model import KINDS
+        if KINDS.get(kind) == 'stream':            # a broker driver names its client library
+            from sajha.streams.brokers import driver_class
+            drv = driver_class(kind)
+            return bool(drv is None or not drv.PACKAGE[0] or installed(drv.PACKAGE[0]))
         return True                                # HTTP adapters need no package
     if kind in ('postgresql', 'pgvector', 'redshift'):
         return installed('psycopg2') or installed('psycopg')

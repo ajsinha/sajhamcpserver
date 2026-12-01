@@ -972,6 +972,16 @@ streams:
               max_age_limit_seconds: 86400}
   ttl: {subscription_idle_seconds: 900, subscription_max_seconds: 86400,
         cursor_max_age_seconds: 86400, topic_idle_seconds: 3600, state_key_seconds: 86400}
+  brokers:
+    headers: true                  # message headers on broker events (a connection can also turn them off)
+    tombstones: true               # a message with no value removes its key from the state view
+  decoders:                        # the decoder registry (Streaming Tools §16.6)
+    max_bytes: 1048576             # a larger key or value is not decoded: a stub with the reason
+    max_ms: 1000                   # a decode slower than this becomes a stub (checked when the decoder returns)
+    max_depth: 64                  # JSON nested deeper than this becomes a stub
+    json: {big_numbers_as_text: true}   # integers beyond 2^53, and numbers too large for a float, kept as text
+    protobuf: {enabled: true}      # Protobuf through the Schema Registry and with a descriptor file
+    chains: {}                     # named chains: {name: "confluent, protobuf, json, text"}; "default" replaces the default
 
 # ── Connected accounts: users link GitHub, Slack, Google, ... once; tools act as them ──
 # Every key: docs/getting-started/Configuration Reference.md#connected-accounts; design:

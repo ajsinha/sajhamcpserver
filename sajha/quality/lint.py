@@ -271,6 +271,8 @@ def lint_registry(registry: Any, tool_glob: str = '', suite: Any = None) -> List
     # streaming tools (a "stream" block): stream-config for a config the loader refused, stream-held for
     # one the streams.* settings hold back (docs/architecture/Streaming Tools.md §3)
     findings.extend(_lint_streams(registry, tools, tool_glob))
+    # broker connections whose options their driver refuses (docs/architecture/Streaming Tools.md §16.4)
+    findings.extend(_lint_broker_connections(tool_glob))
     # planner files (config/planners): rules P001-P071 (docs/architecture/Planner Reference.md §12)
     if not tool_glob or any(fnmatch.fnmatchcase('planner:x', g.strip()) for g in tool_glob.split(',')):
         findings.extend(_lint_planners())
@@ -301,6 +303,33 @@ def _lint_streams(registry: Any, tools: Dict[str, Any], tool_glob: str) -> List[
     for name, why in sorted(held.items()):
         if wanted(name):
             out.append(Finding(name, 'info', 'stream-held', f'not offered: {why}', 'stream'))
+    return out
+
+
+def _lint_broker_connections(tool_glob: str) -> List[Finding]:
+    """``broker-connection`` (error): a Data Connectors record of a broker kind that does not load, with the
+    reason its driver's option declaration gives (an unknown option and its nearest match, a missing one,
+    a profile's needs, a decoder chain). Reported as ``connection:<id>``; such a record offers no tools."""
+    out: List[Finding] = []
+    try:
+        from sajha.connectors import store
+        from sajha.connectors.model import KINDS
+        ids = store.ids()
+    except Exception:
+        return out
+    for cid in ids:
+        name = f'connection:{cid}'
+        if tool_glob and not any(fnmatch.fnmatchcase(name, g.strip()) for g in tool_glob.split(',') if g.strip()):
+            continue
+        try:
+            raw = store.load_raw(cid) or {}
+            if KINDS.get(str(raw.get('kind') or '')) != 'stream':
+                continue
+            conn, err = store.get(cid)
+        except Exception as e:
+            conn, err = None, str(e)
+        if conn is None:
+            out.append(Finding(name, 'error', 'broker-connection', str(err or 'the record does not load'), 'options'))
     return out
 
 
