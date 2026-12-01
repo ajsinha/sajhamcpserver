@@ -3,14 +3,12 @@
 > **Status: built in 8.16.0 to 8.20.0.** The event log on `memory` and `redis`, cursor reads,
 > the state view, window digests, conflation, SQL over a window, watches with workflow hand-off
 > (and as MCP tasks), readable stream and watch resources, the `internal`, `poll`, `kafka` and
-> `federated` sources with Schema Registry decoding, Kafka as a Data Connectors kind, the policy
+> `federated` sources with Schema Registry decoding, Kafka and ActiveMQ as Data Connectors kinds, the policy
 > `stream` obligation, model-sized results, stream metrics, notices and lint, the recipe for
 > proxying streaming vendors' MCP servers, SDK and CLI helpers, a measured rate envelope, a switch
 > for every feature and the Streams console pages are built, and so are the broker abstraction, the
-> decoder registry with JSON hardened and Protobuf, and Kafka completed (section 16). Still to build, in
-> the streaming wave of the [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools):
-> ActiveMQ beside Kafka (section 16.5). Each
-> section says which parts are planned. Streams across SAJHA Net are built
+> decoder registry with JSON hardened and Protobuf, Kafka completed, and ActiveMQ Classic and Artemis
+> beside it (section 16). Each section says which parts are planned. Streams across SAJHA Net are built
 > ([Roadmap](Roadmap.md) L63), off by default (section 15). Keys are in the
 > [Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools), routes
 > in the [API Reference](../protocol/API%20Reference.md), pages in [Architecture](Architecture.md)
@@ -251,6 +249,7 @@ Rules:
 | internal | SAJHA's own change events from the change bus, every worker's: tool and prompt catalog changes, resources and resource updates (`stream.source.kinds`, `uri_prefix`); stream hints themselves are never streamed | No external dependency. Workflow runs, notices and tool health as events are planned |
 | poll | Calls an existing request/response tool on an interval and turns new items into events, by an id path (`tool`, `interval_seconds`, `items`, `id`, `time`, `arguments`) | Runs the tool through its normal path as the service identity `service:streams`, allowed that one tool only, so its outbound guard, credentials, breaker, rate limit and audit apply; the interval is never below `streams.sources.poll.min_interval_seconds` and respects the provider's terms ([Open Data Tools](Open%20Data%20Tools.md)). A proxied tool (another server's) is refused. Opening a poll stream needs access to the wrapped tool too |
 | kafka | A broker topic, through a connection in Data Connectors: the subscription's `topic` argument (`topic_argument`), or one fixed `topic` (a tool over one topic, as the Stream creator writes); optionally `start`, decoder chains and `key_from` | The generic broker source over the Kafka driver (`sajha/streams/sources/broker.py`); sections 8 and 16 |
+| activemq | An ActiveMQ topic or queue (`topic/<name>`, `queue/<name>`), through a connection in Data Connectors, as `kafka`; optionally also a `selector` | The generic broker source over the ActiveMQ driver (`sajha/streams/sources/activemq.py`): a topic through a non-durable subscription from now, a queue browsed while someone reads, never consumed; section 16.5 |
 | pulsar (planned) | A Pulsar topic, the same way | Section 8 |
 | change_feed | A table (or one read-only `SELECT`) of a SQL connection in Data Connectors, polled by a high-water-mark column: each poll reads the rows past the stored mark, ordered by the mark and the key, and emits each as an event keyed by the key column (`connection`, `table` or `query`, `watermark`, `key`, `columns`, `interval_seconds`, `batch`, `start`: `now` or `beginning`; `sajha/streams/sources/change_feed.py`) | Through the connection's own path: the table allowlist, the read-only statement guard, its row, byte and time caps, its masking (the watermark and key columns may not be masked), its audit and metrics. No triggers, no DDL, no writes: inserts and updates that move the mark are seen, deletes are not. The mark is the source's stored position, so a new lease holder resumes. The interval is never below `streams.sources.change_feed.min_interval_seconds`; the connection's `stream` tool switch turns it off for that connection. [Data Connectors](Data%20Connectors.md) §8A |
 | federated | A proxied MCP server's resource (`uri`: `sajha-federation://...`): SAJHA subscribes at the upstream when it offers `resources.subscribe`, and on each update (and every `interval_seconds`, default 300) reads the resource and appends an event when its content changed (`sajha/streams/sources/federated.py`) | Only an approved resource is read; the upstream's shared identity is used (per-user credential modes are not offered: the topic is shared); needs `federation.enabled` |
@@ -519,7 +518,9 @@ Broker access is a connection kind in Data Connectors, not a second configuratio
 connection record, secret references, masking rules and the admin page are the ones in
 `sajha/connectors/`. The `kafka` kind is built on the broker abstraction of section 16 (its driver
 `sajha/streams/brokers/kafka.py`, library `confluent-kafka`, imported only when used; its options,
-authentication profiles and Kafka-compatible platforms are in section 16.5); `pulsar` is planned. The record's fields are in
+authentication profiles and Kafka-compatible platforms are in section 16.5); the `activemq` kind
+(ActiveMQ Classic and Artemis, topics and browsed queues) has the same tools and contract, with the
+differences section 16.5 gives; `pulsar` is planned. The record's fields are in
 [Data Connectors](Data%20Connectors.md) section 9.1; this guide owns the stream contract.
 
 - **Generated tools per connection**, named like the SQL connectors' tools:
@@ -528,7 +529,7 @@ authentication profiles and Kafka-compatible platforms are in section 16.5); `pu
   decoder chains, and the lag of SAJHA's stream per partition once one has read it) and `<id>__stream` (a
   streaming tool with `"topic": "<id>/{topic}"`, so each broker topic is its own topic to
   administer, keyed by the message key for the state view). The stream tool is held back while
-  `streams.sources.kafka.enabled` is off.
+  `streams.sources.<kind>.enabled` (`kafka`, `activemq`) is off.
 - **Topic allowlist.** A connection exposes only the topics `allow.topics` names (nothing until
   one is named; never a broker-internal `__` topic), and a topic is served only after an
   administrator enables it (section 11).
@@ -715,8 +716,9 @@ watches, through the stream tools.
   sponsored servers; a watch fire reaches the home within about one follow interval; the wrapped
   cursor protects integrity, not secrecy.
 - A poll source never wraps another server's tool (a SAJHA Net or proxied server's tool).
-- Not yet built: ActiveMQ, and formats beyond Avro, JSON Schema, Protobuf, JSON and text (section 16).
-  Of the Kafka-compatible platforms only Apache Kafka itself is verified (section 16.5).
+- Not yet built: formats beyond Avro, JSON Schema, Protobuf, JSON and text, and the parts of ActiveMQ
+  section 16.5 lists as not built (section 16). Of the Kafka-compatible platforms only Apache Kafka
+  itself is verified (section 16.5).
 - A session's stream hints need its `GET /mcp` stream on the worker that took the
   subscription, as for every resource subscription on that era.
 
@@ -768,6 +770,14 @@ watches, through the stream tools.
   (a reference, a well-known import, a nested message) and with a fixed descriptor for values and keys;
   `read_committed` against a Kafka that runs transactions on one node (`SAJHA_TEST_KAFKA_TX`, default
   `localhost:59092`).
+- `tests/test_streams_activemq.py`: without a broker, the selector grammar, the ActiveMQ driver's
+  option declaration and form, typed destinations and the allowlist, messages from STOMP and AMQP
+  (an ObjectMessage stubbed), TLS that verifies the host name, the browse memory and a queue's start,
+  and the subscription headers over a stand-in STOMP client; through the broker test bench against
+  ActiveMQ Classic and Artemis (each skipped when absent, ending with the broker-unchanged check: queue
+  depth as produced, nothing dequeued, no consumer, durable subscription or subscription queue left),
+  a topic with a selector, a queue browsed and re-browsed, list and describe with and without
+  management, and the connection test.
 - `tests/test_streams_console.py`: every page with streams on and off, the settings and topic
   APIs, ceilings, the gate re-applied at once, administrators only.
 - `tests/test_streams_change_feed.py`: the `change_feed` kind on a SQLite connection (backfill,
@@ -999,13 +1009,14 @@ source refuses another server's tool as its target (with streams across a net on
 
 ## 16. Brokers and message formats
 
-> **Status: partly built** ([Roadmap](Roadmap.md) L65 to L67). Built: the decoder registry, the broker
-> abstraction with Kafka moved onto it unchanged, option declarations with authentication and TLS
-> profiles, JSON hardened, Protobuf (through the Schema Registry and with a fixed descriptor, for
-> values and keys), Kafka completed (headers, tombstones, `read_committed`, start at a time, lag) and
-> the container test bench for Kafka. Still a plan: **ActiveMQ** (Classic, then Artemis; section 16.5),
-> Redpanda and Apicurio in the test bench, and a check of each Kafka-compatible platform other than
-> Apache Kafka itself. Owner decisions (2026-11-30): **Kafka and ActiveMQ are the brokers for now**,
+> **Status: built, with named gaps** ([Roadmap](Roadmap.md) L65 to L67). Built: the decoder registry,
+> the broker abstraction with Kafka moved onto it unchanged, option declarations with authentication and
+> TLS profiles, JSON hardened, Protobuf (through the Schema Registry and with a fixed descriptor, for
+> values and keys), Kafka completed (headers, tombstones, `read_committed`, start at a time, lag),
+> **ActiveMQ** Classic and Artemis (topics, queue browsing, selectors; section 16.5) and the container
+> test bench for Kafka, ActiveMQ Classic and Artemis. Still a plan: Redpanda and Apicurio in the test
+> bench, a check of each Kafka-compatible platform other than Apache Kafka itself, and the ActiveMQ
+> parts section 16.5 lists as not built. Owner decisions (2026-11-30): **Kafka and ActiveMQ are the brokers for now**,
 > and **JSON and Protobuf the formats for now** (Avro and JSON Schema were already built); subscribing
 > to brokers has its own abstraction, drawing on the DishtaYantra project's publisher and subscriber
 > layer (section 16.3). Other brokers wait (section 16.9).
@@ -1020,7 +1031,9 @@ source refuses another server's tool as its target (with streams across a net on
 | Broker abstraction | `sajha/streams/brokers/base.py`, `__init__.py` | `BrokerDriver`, `register_broker(kind, cls)`, `Option`, `Profile`, `Capabilities`, `Destination`, `Start`, `Subscription`, `RawMessage`, `BrokerReader`, `QueueReader`, `Reconnecting` |
 | Shared decoding options | `sajha/streams/brokers/decoding.py` | the options every broker kind has for its decoder chains, and which chains apply to one destination |
 | Kafka driver | `sajha/streams/brokers/kafka.py` | the only module that imports `confluent-kafka`: options, profiles, `KafkaReader` |
-| Generic source | `sajha/streams/sources/broker.py` | `BrokerSource(StreamSource)`, registered per broker kind; `KafkaSource` (`sajha/streams/sources/kafka.py`) is it with Kafka's form |
+| ActiveMQ driver | `sajha/streams/brokers/activemq.py` | the only module that imports `stomp.py` and `python-qpid-proton`: options, profiles, the STOMP topic and browse readers, the AMQP browse reader, read-only management |
+| JMS selectors | `sajha/streams/brokers/jms_selector.py` | the selector grammar: a checked subset of SQL-92, rebuilt in canonical form before it goes to the broker |
+| Generic source | `sajha/streams/sources/broker.py` | `BrokerSource(StreamSource)`, registered per broker kind; `KafkaSource` (`sajha/streams/sources/kafka.py`) and `ActiveMQSource` (`sajha/streams/sources/activemq.py`) are it with their kinds' forms |
 | Connector calls | `sajha/connectors/broker.py` | what the connector tools and the admin page call (list, describe with lag, test), and field masking |
 | Test bench | `tests/broker_bench.py` | one fixture over broker kinds, skipped when absent, with a "broker unchanged" check |
 
@@ -1069,12 +1082,17 @@ it in `sajha/streams/decoders/`:
 
 - **`BrokerDriver`**, one per broker kind, registered with `register_broker(kind, cls)`, pluggable as
   source kinds are: registering a driver also makes the kind a Data Connectors kind of the `stream`
-  family and registers a source kind of the same name over it, unless one exists (Kafka's has its own
-  form). It declares `OPTIONS` (each an `Option`: name, type, default, secret or not, help, choices,
-  form group), `PROFILES` (authentication and TLS profiles: what each sets, which options and secrets it
-  needs) and `CAPABILITIES`, and provides `test(conn)`, `list_destinations(conn, pattern)`,
-  `describe_destination(conn, dest)` and `open(conn, subscription) -> BrokerReader`. The driver module
-  is the only place the broker's library is imported, and only when a connection is used.
+  family and registers a source kind of the same name over it, unless one exists (Kafka's and
+  ActiveMQ's have their own forms). It declares `OPTIONS` (each an `Option`: name, type, default, secret
+  or not, help, choices, form group), `PROFILES` (authentication and TLS profiles: what each sets, which
+  options and secrets it needs), `CAPABILITIES` and `SHARED_FIELDS` (which of its options the form's
+  shared servers, user and password fields fill), and provides `test(conn)`,
+  `list_destinations(conn, pattern)`, `describe_destination(conn, dest)` and
+  `open(conn, subscription) -> BrokerReader`; a driver with several destination types overrides
+  `destination(value)` and `allowlist_name(dest)` (the name the allowlist and per-topic options match:
+  `queue/trades` on ActiveMQ), and one with `server_side_filter` provides `check_selector(selector)`.
+  The driver module is the only place the broker's library is imported, and only when a connection is
+  used.
 - **Option declarations do the work of a schema.** `BrokerDriver.validate` checks a connection record
   when it is saved or loaded: an unknown option is refused with the nearest match ("did you mean
   `client_id`?"), a credential given as an option is pointed to `secrets`, types and choices are
@@ -1102,19 +1120,18 @@ it in `sajha/streams/decoders/`:
   message id), broker timestamp, key bytes, value bytes, headers, content type, redelivered flag, size.
 - **Capabilities** a driver declares (`Capabilities`: `replay`, `start_at_time`, `resume`,
   `server_side_filter`, `keys`, `headers`, `lag`, `depth`, `browse`, `partitions`, `push`, `tombstones`,
-  `destination_types`), which decide what SAJHA offers on it. Kafka's are built; the ActiveMQ columns
-  are the plan:
+  `destination_types`), which decide what SAJHA offers on it. As built:
 
-| Capability | Kafka (built) | ActiveMQ Classic (plan) | ActiveMQ Artemis (plan) |
+| Capability | Kafka | ActiveMQ Classic | ActiveMQ Artemis |
 |---|---|---|---|
-| Replay from a past position (`earliest`, `last:N`) | yes (offsets) | queues: browse what is waiting; topics: no, unless retroactive consumers are configured | queues: browse; topics: no |
-| Start at a time | yes (`offsets_for_times`) | no (filtered after reading) | no |
-| Resume after a restart from a stored position | yes | queues: no (re-browses); topics: from now | as Classic |
-| Server-side filter | no | JMS selectors (SQL-92 on headers and properties) | JMS selectors |
-| Keys | yes | from a header or a field | from a header or a field |
-| Headers | yes | yes (STOMP headers, JMS properties) | yes |
-| Lag or depth | yes (end offsets) | queue depth (statistics plugin or Jolokia) | queue depth (management API) |
-| Non-destructive read of a queue | not applicable | browse subscription | AMQP 1.0 receiver in "copy" distribution mode |
+| Replay from a past position (`earliest`, `last:N`) | yes (offsets) | queues: the first browse applies it to what is waiting; topics: no, unless the topic is retroactive (`retroactive_topics`) | queues: as Classic; topics: no |
+| Start at a time | yes (`offsets_for_times`) | queues: the first browse keeps messages at or after T (filtered after reading); topics: no | as Classic |
+| Resume after a restart from a stored position | yes | queues: no (re-browses, skipping the ids it has emitted); topics: from now, and the health says what was missed | as Classic |
+| Server-side filter | no | JMS selectors (a checked subset of SQL-92 on headers and properties) | JMS selectors |
+| Keys | yes | from a header or a field (`key_from`); else the message id | as Classic |
+| Headers | yes | yes (STOMP headers, JMS properties) | yes (STOMP headers; AMQP application properties when browsing) |
+| Lag or depth | yes (end offsets) | queue depth through Jolokia (optional), or a browse count | queue depth through the management API (Jolokia, optional), or a browse count |
+| Non-destructive read of a queue | not applicable | browse subscription (`browser: true`) | AMQP 1.0 receiver in "copy" distribution mode |
 
 - **`BrokerSource(StreamSource)`** (`sajha/streams/sources/broker.py`): one generic source that drives
   any reader: it resolves the connection and the destination (checked against the allowlist), decodes
@@ -1123,18 +1140,21 @@ it in `sajha/streams/decoders/`:
   and the headers, marks tombstones, emits, stores the reader's position, and reports health (the
   reader's state, lag, the decoder chains and decode failures). `KafkaSource` is `BrokerSource` with the
   Kafka driver and Kafka's form; its behaviour is unchanged (Kafka's existing tests pass as they were).
-- **Data Connectors**: the `kafka` kind keeps its tools; the connection form shows the driver's
+- **Data Connectors**: the `kafka` and `activemq` kinds; the connection form shows the driver's
   options, grouped, beside the fields every broker kind shares (servers, user, password reference,
-  allowed topics, masking).
+  allowed topics, masking), which the driver's `SHARED_FIELDS` map to its own options.
 
-**For the next driver (ActiveMQ).** The interface was shaped for it: a STOMP subscription is a
-`QueueReader` its listener offers into (with the broker's prefetch bounding what arrives); a queue is a
-destination type the driver lists in `destination_types` and reads only with a browse subscription
-(`browse`), so a queue the driver cannot browse is not offered; a JMS selector is `Subscription.selector`,
-pushed to the broker by a driver that declares `server_side_filter` (the source passes it through and
-does no filtering of its own); a driver without `replay` treats a start it cannot honour as `now` and says so in its health, and a
-driver without `resume` returns `{}` from `position()`; message ids take the place of offsets
-(`RawMessage.message_id`, and events carry `message_id` instead of `partition` and `offset`).
+**How ActiveMQ uses it.** A STOMP subscription is a `QueueReader` its listener offers into (the broker's
+prefetch bounds what arrives); a queue is a destination type read only by browsing, and the Artemis
+browse is a pull-based reader of its own; a JMS selector is `Subscription.selector`, taken only from the
+tool's configuration (`stream.source.selector`), checked when the tool loads (`BrokerSource.validate`
+asks the driver's `check_selector`; a kind without `server_side_filter` refuses one) and pushed to the
+broker, so the source does no filtering of its own; a start it cannot honour is `now`, said in the
+reader's health; message ids take the place of offsets (`RawMessage.message_id`, and events carry
+`message_id` instead of `partition` and `offset`); without a key of the broker's (`keys` off) and no
+`key_from`, an event's key is its message id. A topic reader's `position()` is not a position to resume
+from: it records when it last saw a message, so the next subscription (after a restart, a reconnect or a
+lease move) reports in its health what it cannot have seen.
 
 ### 16.5 The brokers for now: Kafka and ActiveMQ
 
@@ -1179,33 +1199,100 @@ driver without `resume` returns `{}` from `position()`; message ids take the pla
   client configuration they produce (`tests/test_stream_brokers.py`); Redpanda, Amazon MSK, Confluent
   Cloud, Event Hubs and WarpStream are documented, not verified.
 
-**ActiveMQ (plan, not built): Classic 5.x and 6.x, and Artemis**, over STOMP with `stomp.py`, as DishtaYantra
-does, and AMQP 1.0 with `python-qpid-proton` where Artemis needs it:
+**ActiveMQ (built): Classic and Artemis**, the `activemq` kind (driver `sajha/streams/brokers/activemq.py`,
+source kind `activemq`, `streams.sources.activemq.enabled`). Topics and Classic queues are read over STOMP
+with `stomp.py`, as DishtaYantra does; Artemis queues are browsed over AMQP 1.0 with `python-qpid-proton`.
+Both libraries are optional (`requirements.txt` lists them commented out) and imported only when a
+connection is used. Which broker a connection talks to is `options.flavor` (`auto`, the default, reads it
+from the STOMP `CONNECTED` frame's `server` header).
 
-- **Topics:** a non-durable subscription with `ack: auto` on a subscription SAJHA owns. It changes
-  nothing at the broker, and it sees messages from the moment it subscribes. Retroactive consumers
-  (`activemq.retroactive: true`) are an opt-in per topic, for brokers that keep recent messages for
-  them (section 16.10). Wildcard
-  destinations are allowed only within the allowlist.
-- **Queues:** read without consuming, or not offered. Classic: a browse subscription (the
-  `browser: true` header). Artemis: an AMQP 1.0 receiver in "copy" distribution mode. A browse shows
-  what is waiting now; a queue stream is peek only and re-browses on each read, emitting messages it
-  has not seen, by message id (section 16.10). SAJHA never subscribes to a queue in a way that removes messages, and
-  the per-kind test proves the queue depth is unchanged.
-- **Selectors:** JMS selectors pushed to the broker, so filtering happens there. Selectors are
-  checked against a small allowed grammar and the allowlist; a selector is never free text from a
-  model.
-- **Message types:** TextMessage (JSON, else text) and BytesMessage (the `content-length` header;
-  JSON or Protobuf through the decoder chain). MapMessage waits with the later formats.
-  ObjectMessage (Java serialization) is never deserialized: it becomes a stub that says why.
-- **Listing and describing:** destinations, depth, consumer and enqueue counts through Jolokia (the
-  web console's REST endpoint) for Classic and the management API for Artemis. Both are optional
-  per connection; without them, describe reports only what a subscription sees.
-- **Connections:** failover lists, heartbeats, TLS with hostname checking (DishtaYantra notes that
-  stomp.py otherwise wraps the socket without verification), user and password as secret references.
-- **Positions:** a topic has no position to resume from, so after a lease moves the new holder
-  starts from now and the stream reports a gap. A queue browse re-reads what is waiting and skips
-  message ids it has already emitted.
+- **Destinations** are typed: `topic/<name>` or `queue/<name>` (also the URI `activemq://queue/<name>`; a
+  bare name is a topic). `allow.topics` matches the typed name, so `queue/orders.*` allows browsing those
+  queues and no topic of that name. The tools' `topic` argument takes the same form.
+- **Topics:** a non-durable STOMP subscription SAJHA owns, `ack: auto` on that subscription only, from
+  the moment it subscribes; it ends when the source stops. On Artemis the destination is the address
+  name with `subscription-type: MULTICAST` (its default STOMP acceptor has no `/topic/` prefix); on
+  Classic it is `/topic/<name>` with `activemq.prefetchSize` (`options.prefetch`). Retroactive consumers
+  are an opt-in per topic (`options.retroactive_topics`, globs; Classic only, header
+  `activemq.retroactive: true`): the broker then replays what its subscription recovery policy keeps.
+  Any other start (`earliest`, `last:N`, `time:T`) is treated as now, and the reader's health says so.
+  A wildcard topic (`prices.>`, `prices.*`; Artemis `prices.#`) is allowed only when the allowlist
+  admits the wildcard name itself, and each message it brings is checked against the allowlist by its
+  real destination (the event carries that `destination`); one outside it is dropped and counted
+  (`filtered_by_allowlist`).
+- **Queues:** browsed, never consumed. Classic: a STOMP subscription with `browser: true`, which ends
+  with the broker's `browser: end` frame. Artemis: an AMQP 1.0 receiver in "copy" distribution mode,
+  which Artemis serves as a browser, read until idle and closed without settling anything (each browse
+  is a short connection of its own, and every use of Qpid Proton runs under one lock, because the
+  library is not thread-safe). A queue stream is peek only (a materialized queue topic is refused); it
+  browses when it opens and again, while someone reads, at most every `browse_interval_seconds`
+  (default 5), emitting message ids it has not emitted. The memory of ids is bounded
+  (`seen_ids_max`, default 50000) and, after a complete browse, holds only the ids still waiting. One
+  browse reads at most `browse_max_messages` (default 1000). The first browse applies the start: `now`
+  emits nothing of what is waiting, `earliest` all of it, `last:N` the last N, `time:T` those at or after
+  T. A message consumed by someone else between two browses is never seen. A queue name with a wildcard
+  is refused. On Artemis, a message sent without an id (a STOMP producer) is identified by a hash of its
+  time, properties and body.
+- **Selectors:** `stream.source.selector`, a JMS selector in a tool's configuration (an administrator's or
+  a tool author's, typed in the Stream creator or a config file), never a tool argument, so a model
+  never writes one. It is checked when the tool loads against a small grammar
+  (`sajha/streams/brokers/jms_selector.py`): header and property names compared with literals (`=`,
+  `<>`, `<`, `>`, `<=`, `>=`), `IN` with text values, `LIKE` with `ESCAPE`, `BETWEEN` two numbers,
+  `IS [NOT] NULL`, `AND`, `OR`, `NOT` and parentheses; no arithmetic or functions; at most 1000
+  characters, 50 comparisons and 10 levels of nesting. The selector is rebuilt from what parsed and that
+  canonical text is pushed to the broker (STOMP `selector`, or an AMQP selector filter), so filtering
+  happens there; the source filters nothing itself. A kind without `server_side_filter` (Kafka) refuses
+  a selector.
+- **Message types:** a TextMessage (no `content-length`) and a BytesMessage go through the decoder chain
+  as on Kafka (JSON, Protobuf, text; section 16.6). An ObjectMessage (a body in Java serialization, or the
+  AMQP JMS type annotation saying so) is never deserialized: it becomes the stub
+  `{"_encoded": "java-serialized", "bytes", "note"}`. An AMQP map or list body (a MapMessage browsed on
+  Artemis) becomes JSON; a MapMessage read over STOMP is not decoded (it arrives as bytes). STOMP
+  headers and JMS properties (AMQP application properties when browsing) are the event's `headers`,
+  without the frame's own (`subscription`, `ack`, `content-length`, `message-id`, `destination`,
+  `browser`, `timestamp`, `redelivered`, `content-type`).
+- **Listing and describing:** with `management_url` (Jolokia: `http://host:8161/api/jolokia` on Classic,
+  `http://host:8161/console/jolokia` on Artemis), `management_user` and `secrets.management_password`,
+  listing shows every destination the allowlist lets through, with queue depth and consumer, enqueue
+  and dequeue counts (an Artemis topic: its consumers and subscriptions), and describing shows one;
+  internal destinations (`ActiveMQ.Advisory.*`, `activemq.*`, `$sys.*`) never are. Management is used
+  read-only: `read` and `search` requests only, never `exec` or `write`, so a read-only user is enough
+  (the requests carry an `Origin` header of the management URL, which Jolokia's CORS policy asks for).
+  Without management, listing shows the destinations the allowlist names literally (a wildcard topic
+  marked as one), and describing a queue browses it and counts what is waiting (up to
+  `browse_max_messages`); a topic then has nothing to describe.
+- **Connections:** `servers` is a failover list, tried in order; STOMP heart-beats both ways
+  (`heartbeat_ms`, default 10000), and a silent broker is treated as gone, so the reader reconnects
+  through the `Reconnecting` wrapper. TLS (`auth_profile: tls` or `mtls`, or `tls: true`) uses
+  `ssl.PROTOCOL_TLS_CLIENT`, which verifies the certificate and the host name, and after connecting the
+  driver checks that the wrapped socket really did (a stomp.py that wrapped without verification is
+  refused); `tls_verify: false` turns both off, and the connection test says so. `tls_ca_file`,
+  `tls_cert_file` and `tls_key_file` are paths on the server; the user's password, the key's password
+  and the management password are secret references. Artemis queue browsing connects to
+  `amqp_servers` (default: the STOMP hosts on port 5672), with the same TLS settings.
+- **Positions:** neither kind of destination has a position to resume from (`resume` is off). A topic
+  reader records when it last saw a message, so the next subscription (after a restart, a reconnect or
+  a lease move) reports in its health the gap it cannot have seen (`gap: {reason: resubscribed,
+  since}`); a full hand-off queue drops the oldest messages and counts them (`gap_dropped`). A queue
+  re-browses what is waiting and skips the ids it has emitted.
+- **Console:** the Data Connectors form shows the driver's options grouped (connection, auth, TLS,
+  management, decoding, reading); the Topics page shows a stream's selector and, for a browsed queue,
+  its depth at the last browse; the Stream creator offers `activemq` connections, their destinations and
+  a selector field.
+
+**Verified** against real brokers through the broker test bench (`tests/test_streams_activemq.py`):
+ActiveMQ Classic 6.1.7 (`apache/activemq-classic:6.1.7`) and ActiveMQ Artemis 2.42.0
+(`apache/activemq-artemis:2.42.0`), with `stomp.py` 9.0.0 and `python-qpid-proton` 0.41.1: topics with a
+selector at the broker, masking and headers; queues browsed and re-browsed with only new messages
+emitted, a TextMessage, a BytesMessage, an ObjectMessage stub and (Artemis) a map; a Protobuf
+BytesMessage with a fixed descriptor; list and describe with management and without it; the connection
+test; and after each test the broker unchanged (queue depth as produced, nothing dequeued or
+acknowledged, no consumer, durable subscription or subscription queue left). Checked only without a
+broker (`tests/test_streams_activemq.py`, a stand-in STOMP client): TLS and the host-name check,
+failover lists, the retroactive header, wildcard filtering and reconnecting after a lost connection.
+**Not verified:** ActiveMQ Classic 5.x, TLS against a real broker, and retroactive consumers on a broker
+with a recovery policy. **Not built:** MapMessage over STOMP, retroactive consumers on Artemis, and
+materialized queue topics (by decision, section 16.10).
 
 ### 16.6 Message formats
 
@@ -1263,9 +1350,10 @@ Schema Registry 7.6.0 with a reference and a `Timestamp` import.
   as text, enums by name, and fields without presence included at their defaults, so the state view has
   stable columns. `streams.decoders.protobuf.enabled: false` turns Protobuf decoding off (registry
   Protobuf values then stay stubs that say so).
-- On ActiveMQ (plan), a BytesMessage goes through the same chain, so Protobuf or JSON in its body
-  decodes as on Kafka. A TextMessage is JSON or text. MapMessage and ObjectMessage wait (ObjectMessage
-  is never deserialized).
+- On ActiveMQ, a BytesMessage goes through the same chain, so Protobuf or JSON in its body decodes as
+  on Kafka (per-topic options match the typed name, `queue/<name>`); a TextMessage is JSON or text. An
+  ObjectMessage is never deserialized, and a MapMessage is JSON only when browsed over AMQP (section
+  16.5).
 
 **Later formats** (one decoder each, no change to the abstraction): CloudEvents, Apicurio, fixed-schema
 Avro, XML (`defusedxml`), CSV, MessagePack, CBOR, compression headers outside Kafka (Kafka's
@@ -1281,27 +1369,29 @@ compression is handled by its client already), AWS Glue and Azure registries.
    `/api/connectors/kinds`), described in section 16.5 and [Data Connectors](Data%20Connectors.md)
    section 9.1.
 4. **Authentication and TLS profiles** in the connection record, as secret references only: SASL/PLAIN,
-   SASL/SCRAM, OAUTHBEARER, MSK IAM, mTLS (*built* for Kafka); STOMP user and password (plan, with
-   ActiveMQ).
+   SASL/SCRAM, OAUTHBEARER, MSK IAM, mTLS (*built* for Kafka); STOMP user and password, TLS and mutual
+   TLS (*built* for ActiveMQ).
 5. **Container test bench** (`tests/broker_bench.py`): one fixture, `broker_bench`, over the kinds a test
    names; a test is skipped when its container is absent; a "broker unchanged afterwards" check per kind.
    *Built* for Kafka (no consumer group of SAJHA's and no committed offset on the bench's topics), a
-   Kafka that runs transactions on one node, and a Schema Registry. Plan: Redpanda, Apicurio, ActiveMQ
-   Classic and Artemis (queue depth and consumer count unchanged).
+   Kafka that runs transactions on one node, a Schema Registry, ActiveMQ Classic (`activemq`) and Artemis
+   (`activemq-artemis`): queue depth as produced, nothing dequeued, no consumer, durable subscription or
+   subscription queue left. Plan: Redpanda, Apicurio.
 6. **Console:** the connection form per kind (*built*); on the Topics page, the decoder chains, decode
-   failures and lag (*built*), the selector and queue depth (plan, with ActiveMQ).
+   failures, lag, the selector and a browsed queue's depth (*built*).
 7. **Docs:** this guide as built, Data Connectors, the Configuration Reference, Tutorial 55 (a Protobuf
-   topic; an ActiveMQ step is plan), glossary terms (broker driver, decoder chain, authentication profile,
-   broker test bench; selector and browse subscription come with ActiveMQ).
+   topic and an ActiveMQ queue), glossary terms (broker driver, decoder chain, authentication profile,
+   broker test bench, JMS selector, browse subscription). *Built.*
 
 ### 16.8 Order of work, in one batch
 
 1. The decoder registry and the broker abstraction, with Kafka moved over unchanged. *Built.*
-2. Option declarations, profiles and the test bench. *Built* (the bench for Kafka and a Schema Registry).
+2. Option declarations, profiles and the test bench. *Built* (the bench for Kafka, a Schema Registry,
+   ActiveMQ Classic and Artemis).
 3. The formats: JSON hardened (caps, charset, JSON Lines); Protobuf through the registry and with a
    fixed descriptor, for values and keys. *Built.*
 4. ActiveMQ Classic topics and queue browse (JSON and Protobuf bodies), then Artemis, then selectors.
-   *Plan.*
+   *Built*, with the gaps section 16.5 names.
 5. Kafka completed: Kafka-compatible platforms, headers, tombstones, `read_committed`, starting at a
    time. *Built*, with the platforms other than Apache Kafka documented but not verified.
 

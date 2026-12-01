@@ -1,6 +1,6 @@
 # Tutorial 55: Read a Kafka Topic as a Governed Stream
 
-Turn a Kafka topic into a stream an AI agent can use: switch streams on with Redis as the state
+Turn a Kafka topic into a stream an AI agent can use (and, in step 12, an ActiveMQ queue): switch streams on with Redis as the state
 store, add the broker as a data connection, enable one topic, open the stream and read it with a
 cursor, see the masked field, the current state per key and a gap, arm a watch that starts a
 workflow, follow it in the console and the audit, and switch it off again. The design (the event
@@ -23,6 +23,7 @@ on.
 - How a watch starts a workflow, and how to switch every part off
 - How to make a tool over one topic in MCP Studio, with no code
 - How a Protobuf topic decodes through the Schema Registry, with no compiler
+- How an ActiveMQ queue is browsed, never consumed, and filtered at the broker by a selector
 
 ## Prerequisites
 
@@ -304,19 +305,86 @@ was decoded. A topic without a registry can name a descriptor set file and a mes
 This step was verified with the producer above against Confluent Schema Registry 7.6.0 and the tool
 calls run in-process (the broker test bench), not against the two-worker server of the other steps.
 
-### 12. Switch it off again
+### 12. Browse an ActiveMQ queue, and filter it at the broker
+
+An ActiveMQ connection works the same way, with typed destinations (`topic/<name>`, `queue/<name>`):
+a topic is read through a non-durable subscription from now, and a queue is browsed, never consumed
+([Streaming Tools](../architecture/Streaming%20Tools.md) section 16.5). Start ActiveMQ Classic (its
+STOMP acceptor and its web console, whose Jolokia endpoint gives depths), install the client library,
+and put three trades on a queue, each with a `region` property:
+
+```bash
+docker run -d --name sajha-amq -p 61613:61613 -p 8161:8161 apache/activemq-classic:6.1.7
+pip install stomp.py
+python - <<'EOF'
+import stomp
+c = stomp.Connection12([('localhost', 61613)]); c.connect('admin', 'admin', wait=True)
+for i, region in enumerate(['EU', 'US', 'EU']):
+    c.send('/queue/trades.eu', '{"trade": %d, "px": 101.5}' % i, headers={'region': region})
+c.disconnect()
+EOF
+```
+
+Restart SAJHA with `SAJHA_STREAMS_SOURCES_ACTIVEMQ_ENABLED=true` and `AMQ_PASSWORD=admin` in its
+environment, then add the connection (the allowlist names typed destinations; the management
+endpoint is optional and used read-only):
+
+```bash
+curl -s $SAJHA/api/connectors -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
+  "id": "trades", "kind": "activemq", "title": "Trading bus",
+  "options": {"servers": ["localhost:61613"], "user": "admin",
+              "management_url": "http://localhost:8161/api/jolokia", "management_user": "admin"},
+  "secrets": {"password": "env:AMQ_PASSWORD", "management_password": "env:AMQ_PASSWORD"},
+  "allow": {"topics": ["queue/trades.*", "topic/prices.*"]}, "create": true}'
+call '{"tool":"trades__list_topics","arguments":{}}'
+```
+
+```json
+{"connection": "trades", "topics": [{"type": "queue", "name": "trades.eu", "consumers": 0, "enqueued": 3,
+  "dequeued": 0, "depth": 3, "topic": "queue/trades.eu", "listed_from": "management"}], "count": 1}
+```
+
+Enable `trades/queue/trades.eu` on **Streams → Topics** as in step 4, then read it and describe it again:
+
+```bash
+call '{"tool":"trades__stream","arguments":{"topic":"queue/trades.eu","mode":"events","start":"earliest"}}'
+call '{"tool":"trades__describe_topic","arguments":{"topic":"queue/trades.eu"}}'
+```
+
+```json
+{"topic": "trades/queue/trades.eu", "mode": "events", "events": [{"seq": 1, "data": {"key": "ID:...:1",
+  "value": {"trade": 0, "px": 101.5}, "message_id": "ID:...:1", "headers": {"priority": "4", "region": "EU", ...}}}, ...],
+ "stop_reason": "caught_up"}
+{"topic": "queue/trades.eu", "destination": "activemq://queue/trades.eu", "browse": true, "flavor": "classic",
+ "consumers": 0, "enqueued": 3, "dequeued": 0, "depth": 3, "described_from": "management", ...}
+```
+
+The three trades are still on the queue (depth 3, nothing dequeued): the stream browsed them. Each
+event carries its message id instead of a partition and offset, and is keyed by it. While someone
+reads, the stream browses again every few seconds and emits only messages it has not emitted.
+
+To filter at the broker, make a tool over the one queue in Studio's Stream creator (step 10): kind
+`activemq`, connection `trades`, destination `queue/trades.eu`, **Selector** `region = 'EU'`. The
+selector is checked against a small grammar as you type (`region = 'EU'; DROP` is refused) and is part
+of the tool's configuration, never an argument a model can pass. Opened with `start: earliest`, it
+returns trades 0 and 2 only, and its row on **Streams → Topics** shows the selector and the queue depth
+it saw at its last browse (2). This step was verified against ActiveMQ Classic 6.1.7 with the tool calls
+run in-process (as step 11), not against the two-worker server of the other steps; the same tests run
+against ActiveMQ Artemis 2.42.0, whose queues are browsed over AMQP (`pip install python-qpid-proton`).
+
+### 13. Switch it off again
 
 On **Streams → Settings**, press **Switch off** on `streams.watches.enabled`: `sajha_stream_watch`
 answers "Tool not found" on every worker within seconds; **Restore** brings it back. The page can
 only switch off, lower or raise toward safety; to switch a feature on or loosen a limit, change
-configuration. Delete `order_status_stream` (Studio's delete, `POST /admin/studio/delete`), remove the connection on the Data connectors page (its three tools go with it),
+configuration. Delete `order_status_stream` (Studio's delete, `POST /admin/studio/delete`), remove the connections on the Data connectors page (their tools go with them),
 delete the workflow, and finally:
 
 ```bash
 unset SAJHA_STREAMS_ENABLED          # the default is off; restart SAJHA
 docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic orders.status
 docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic orders.proto
-docker rm -f schema-registry
+docker rm -f schema-registry sajha-amq
 ```
 
 ## What you built
@@ -326,6 +394,7 @@ docker rm -f schema-registry
 - A watch that started a workflow, visible in the console and the audit
 - A tool over one topic made in Studio's Stream creator, with no code
 - A Protobuf topic read as JSON through the Schema Registry
+- An ActiveMQ queue browsed without consuming it, and filtered at the broker by a selector
 - Every part switched off again from the console or configuration
 
 ## Next

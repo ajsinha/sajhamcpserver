@@ -1076,8 +1076,8 @@ Settings page (`/admin/streams/settings`) can switch a **switch** off, lower a *
 **min** at runtime, on every worker at once, and restore it; never beyond configuration (the
 configuration ceiling). Streams run on every `state.backend`: `memory` (one worker), `redis` or
 `database` (whose waiting reads on other workers wake up to one `state.database.poll_interval_ms`
-late); on `database` without the log tables they stay off with a notice. Kafka connections are records in Data Connectors (kind
-`kafka`); a connection's own options (authentication profile, TLS, registry, decoder chains, `start`,
+late); on `database` without the log tables they stay off with a notice. Kafka and ActiveMQ connections are records in Data Connectors (kinds
+`kafka` and `activemq`); a connection's own options (authentication profile, TLS, registry, decoder chains, `start`,
 `read_committed`, `headers`, `tombstones`) are declared by its broker driver and checked when it is
 saved ([Streaming Tools](../architecture/Streaming%20Tools.md) §16.5 and §16.6). Design and behaviour:
 [Streaming Tools](../architecture/Streaming%20Tools.md).
@@ -1090,6 +1090,7 @@ saved ([Streaming Tools](../architecture/Streaming%20Tools.md) §16.5 and §16.6
 | `streams.sources.internal.enabled` | `true` | switch (off at runtime) | The `internal` source kind (SAJHA's own change events). |
 | `streams.sources.poll.enabled` | `true` | switch (off at runtime) | The `poll` source kind (any request/response tool, polled). |
 | `streams.sources.kafka.enabled` | `false` | switch (off at runtime) | The `kafka` source kind (Kafka connections in Data Connectors; needs `confluent-kafka`). |
+| `streams.sources.activemq.enabled` | `false` | switch (off at runtime) | The `activemq` source kind (ActiveMQ Classic and Artemis connections in Data Connectors; needs `stomp.py`, and `python-qpid-proton` to browse Artemis queues). A connection's own options are its driver's declaration ([Streaming Tools](../architecture/Streaming%20Tools.md) §16.5). |
 | `streams.sources.pulsar.enabled` | `false` | switch (off at runtime) | Reserved for the Pulsar kind (planned). |
 | `streams.sources.federated.enabled` | `false` | switch (off at runtime) | The `federated` source kind (a proxied MCP server's resource; needs `federation.enabled`). |
 | `streams.sources.poll.min_interval_seconds` | `5` | min (raise at runtime) | The shortest interval a poll source may use, whatever its config says. |

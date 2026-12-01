@@ -3,7 +3,7 @@ SAJHA MCP Server — broker drivers: a registry keyed by kind, pluggable like so
 Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com
 
 A broker kind is a :class:`~sajha.streams.brokers.base.BrokerDriver` subclass registered under its
-kind name with :func:`register_broker`. The built-in kinds (``kafka``) register through that same
+kind name with :func:`register_broker`. The built-in kinds (``kafka``, ``activemq``) register through that same
 call when their modules are imported; a plugin adds one the same way. Registering a driver also
 registers a stream source kind of the same name (a :class:`~sajha.streams.sources.broker.BrokerSource`
 over that driver) unless one is registered already, so a broker is a plug-in, not a fork
@@ -28,7 +28,7 @@ _lock = threading.Lock()
 _builtins_loaded = False
 
 #: modules whose import registers the built-in drivers (each calls register_broker)
-_BUILTIN_MODULES = ('sajha.streams.brokers.kafka',)
+_BUILTIN_MODULES = ('sajha.streams.brokers.kafka', 'sajha.streams.brokers.activemq')
 
 
 def register_broker(kind: str, cls: Type[BrokerDriver], source: bool = True) -> None:

@@ -24,6 +24,8 @@
           <tr><td><code>{{ t.base }}</code>{% if t.tool %}<div class="sn-meta">{{ t.tool }}{% if t.kind %} · {{ t.kind }}{% endif %}</div>{% endif %}
             {% if t.decoders %}<div class="sn-meta">{% trans v=t.decoders.value|join(', '), k=t.decoders.key|join(', ') %}decoders: values {{ v }}; keys {{ k }}{% endtrans %}</div>{% endif %}
             {% if t.lag %}<div class="sn-meta">{{ _('lag by partition:') }} {% for p, n in t.lag|dictsort %}{{ p }}: {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+            {% if t.selector %}<div class="sn-meta">{{ _('selector:') }} <code>{{ t.selector }}</code></div>{% endif %}
+            {% if t.depth is defined and t.depth is not none %}<div class="sn-meta">{% trans n=t.depth %}queue depth at the last browse: {{ n }}{% endtrans %}</div>{% endif %}
             {% if t.decode_failures %}<div class="sn-meta"><span class="st st-warning">{{ _('decode failures') }}</span> {% for d, f in t.decode_failures|dictsort %}{{ d }}: {{ f.count }}{% if f.last_reason %} ({{ f.last_reason }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}</td>
             <td>{% if t.enabled %}<span class="st st-ok">{{ _('enabled') }}</span>{% else %}<span class="st st-info">{{ _('disabled') }}</span>{% endif %}</td>
             <td>{{ _('materialized') if t.materialized else _('peek') }}</td>

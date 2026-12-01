@@ -345,6 +345,9 @@ Written for someone who does *not* already know the field. Where a term has a ge
 | **Decoder chain** | The ordered list of decoders (registered with `register_decoder`) that a broker connection or topic names for message values or keys: each decoder in turn claims the bytes or passes them on, and a failure becomes a stub with the reason; the default is `confluent, json, text, binary`. |
 | **Authentication profile** (*brokers*) | A named set of a broker connection's security settings (`options.auth_profile`, such as `sasl_plain`, `sasl_scram_512`, `oauthbearer`, `mtls` or `msk_iam`) that also says which options and secret references the connection then needs. |
 | **Tombstone** (*streams*) | A broker message with a key and no value; it removes its key from the stream topic's state view, so a compacted topic reads as a table. |
+| **JMS selector** | A filter on message headers and properties, in a subset of SQL-92, that the broker applies before sending (`stream.source.selector` on an ActiveMQ stream tool); SAJHA accepts only a small checked grammar, from configuration and never from a tool argument. |
+| **Browse subscription** | A subscription that reads the messages waiting on a queue without consuming them (ActiveMQ Classic's `browser: true`, Artemis's AMQP receiver in copy distribution mode); SAJHA reads ActiveMQ queues only this way. |
+| **Typed destination** (*brokers*) | A broker destination named with its type, `topic/<name>` or `queue/<name>` (an ActiveMQ connection's tools take it, and its allowlist matches it), so a topic and a queue of the same name are allowed separately. |
 | **Broker test bench** | The test fixture (`tests/broker_bench.py`) that runs tests against real broker containers of each kind, skips a test when its container is absent, and checks after each test that the broker is unchanged. |
 
 ---

@@ -580,6 +580,9 @@ class BrokerDriver:
     #: authentication and TLS profiles (``options.auth_profile``)
     PROFILES: Tuple[Profile, ...] = ()
     CAPABILITIES: Capabilities = Capabilities()
+    #: which options the Data Connectors form's shared Host, User and Password fields fill
+    SHARED_FIELDS: Dict[str, str] = {'servers': 'servers', 'servers_label': 'Servers', 'user': 'user',
+                                     'user_label': 'User', 'password': 'password', 'example': 'broker1:port'}
 
     # -- declarations -------------------------------------------------------
 
@@ -587,7 +590,8 @@ class BrokerDriver:
     def form(cls) -> Dict[str, Any]:
         """What the Data Connectors form shows for this kind."""
         return {'kind': cls.kind, 'title': cls.title, 'options': [o.to_dict() for o in cls.OPTIONS],
-                'profiles': [p.to_dict() for p in cls.PROFILES], 'capabilities': cls.CAPABILITIES.to_dict()}
+                'profiles': [p.to_dict() for p in cls.PROFILES], 'capabilities': cls.CAPABILITIES.to_dict(),
+                'shared': dict(cls.SHARED_FIELDS)}
 
     @classmethod
     def validate(cls, options: Dict[str, Any], secrets: Dict[str, Any]) -> List[str]:
@@ -614,3 +618,13 @@ class BrokerDriver:
 
     def destination(self, value: str) -> Destination:
         return parse_destination(value, self.kind, self.CAPABILITIES.destination_types)
+
+    def allowlist_name(self, dest: Destination) -> str:
+        """The name the connection's allowlist (``allow.topics``) and per-topic options match: the bare
+        name for a broker with one destination type, ``<type>/<name>`` for one with several (ActiveMQ)."""
+        return dest.name
+
+    @staticmethod
+    def check_selector(selector: str) -> Tuple[str, List[str]]:
+        """(canonical selector, problems) for a driver with ``server_side_filter``."""
+        return '', ['this broker kind has no selectors']

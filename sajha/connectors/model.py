@@ -28,7 +28,7 @@ KINDS: Dict[str, str] = {
     'sqlite': 'sql', 'duckdb': 'sql',
     'qdrant': 'search', 'elasticsearch': 'search', 'opensearch': 'search', 'weaviate': 'search', 'chroma': 'search',
     # 'stream' kinds get list_topics/describe_topic/stream (docs/architecture/Streaming Tools.md §8)
-    'kafka': 'stream',
+    'kafka': 'stream', 'activemq': 'stream',
 }
 #: kinds that can sign in as each user through a connected account
 PER_USER_KINDS = ('snowflake', 'bigquery', 'databricks')

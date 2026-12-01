@@ -200,6 +200,8 @@ class KafkaDriver(BrokerDriver):
     CAPABILITIES = Capabilities(replay=True, start_at_time=True, resume=True, server_side_filter=False, keys=True,
                                 headers=True, lag=True, partitions=True, tombstones=True,
                                 destination_types=('topic',))
+    SHARED_FIELDS = {'servers': 'bootstrap_servers', 'servers_label': 'Bootstrap servers', 'user': 'sasl_username',
+                     'user_label': 'SASL user', 'password': 'sasl_password', 'example': 'broker1:9092,broker2:9092'}
 
     @classmethod
     def validate(cls, options: Dict[str, Any], secrets: Dict[str, Any]) -> List[str]:

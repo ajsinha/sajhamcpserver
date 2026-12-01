@@ -114,6 +114,12 @@ sqlite-vec>=0.1.6,<1.0
 # confluent-kafka>=2.4.0,<3.0.0
 # fastavro>=1.9.0                            # Avro values through a Schema Registry (MIT)
 
+# ── Streaming tools over ActiveMQ (optional — only for activemq connections; streams.sources.activemq) ─
+# Lazy-imported in sajha/streams/brokers/activemq.py. stomp.py: topics and Classic queues (Apache-2.0);
+# python-qpid-proton: browsing Artemis queues over AMQP 1.0 (Apache-2.0; builds from source where no wheel exists).
+# stomp.py>=8.1.0,<10.0.0
+# python-qpid-proton>=0.39.0,<1.0.0
+
 # ── v4.5.0: Observability (optional — falls back to built-in metrics) ─
 # opentelemetry-api>=1.20.0,<2.0.0
 # opentelemetry-sdk>=1.20.0,<2.0.0

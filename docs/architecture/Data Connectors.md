@@ -2,7 +2,7 @@
 
 Schema-aware, governed, read-only access to enterprise data stores as MCP tools. An
 administrator describes a **connection** once (a database, a warehouse, a vector database, a
-search cluster or a Kafka broker); SAJHA generates a small, fixed set of tools for it, so an MCP client or
+search cluster or a Kafka or ActiveMQ broker); SAJHA generates a small, fixed set of tools for it, so an MCP client or
 Ask SAJHA can discover the tables, read their columns and query them, under the same access
 control, policy engine, audit, metrics and cache as every other tool.
 
@@ -371,7 +371,7 @@ This is separate from Ask SAJHA's own document index (`ai.rag`, `sajha/ai/rag/`)
 SAJHA's guides, admin uploads and, per user, documents read through connected accounts; a
 connector searches a store the enterprise already has.
 
-### 9.1 Message brokers (kind `kafka`)
+### 9.1 Message brokers (kinds `kafka` and `activemq`)
 
 A `kafka` connection offers a broker's topics. It is the `stream` family, and its options are declared
 by its broker driver (`sajha/streams/brokers/kafka.py`; [Streaming Tools](Streaming%20Tools.md)
@@ -399,6 +399,25 @@ switches and pages are owned by [Streaming Tools](Streaming%20Tools.md) (section
 admin page's catalog browser lists a broker connection's topics, and its describe shows one.
 Reading never changes the broker: partitions are assigned by hand, the group id is throwaway,
 nothing is committed or acknowledged.
+
+An `activemq` connection offers the topics and queues of an ActiveMQ Classic or Artemis broker, the
+same way and with the same generated tools. Its options are declared by its driver
+(`sajha/streams/brokers/activemq.py`): `options.servers` (required: the STOMP acceptors, a failover
+list), `flavor` (`auto`, `classic` or `artemis`), `user` and `secrets.password`, `heartbeat_ms`, an
+authentication profile (`plain`, `tls`, `mtls`) and TLS files, an optional read-only management endpoint
+(`management_url`, `management_user`, `secrets.management_password`, `broker_name`), `amqp_servers` for
+Artemis queue browsing, the shared decoding options, and the reading options `headers`, `start`,
+`retroactive_topics`, `prefetch`, `queue_capacity`, `browse_interval_seconds`, `browse_max_messages`
+and `seen_ids_max`. Every option, and what is verified on which broker, is in
+[Streaming Tools](Streaming%20Tools.md) section 16.5. Destinations are typed (`topic/<name>`,
+`queue/<name>`) and `allow.topics` matches the typed name, so `["queue/orders.*", "topic/prices.*"]`
+allows those queues and topics and nothing else. A topic is read through a non-durable subscription
+from now; a queue is browsed, never consumed. With a management endpoint, `<id>__list_topics` lists
+every allowed destination with its depth and counts and `<id>__describe_topic` describes one; without
+it, listing shows the names the allowlist spells out and describing a queue counts what a browse sees.
+A stream tool over one destination may carry a JMS selector (`stream.source.selector`), checked
+against a small grammar when the tool loads and applied by the broker. The client libraries are
+`stomp.py` and, for Artemis queues, `python-qpid-proton`, imported only when used.
 
 ---
 
@@ -481,7 +500,11 @@ API Import. The catalog and the pools are per process.
 * Snowflake, BigQuery and Databricks are tested with mocked DB-API connections; PostgreSQL,
   MySQL, SQLite and DuckDB against real databases; Kafka against a single-node broker when one
   answers (`tests/test_streams_kafka.py`, and the broker test bench in
-  `tests/test_streams_kafka_formats.py`).
+  `tests/test_streams_kafka_formats.py`); ActiveMQ Classic and Artemis through the broker test bench
+  (`tests/test_streams_activemq.py`).
+* An ActiveMQ queue is browsed, so a message another consumer takes between two browses is never
+  seen, and queue streams are peek only; Classic 5.x and TLS against a real ActiveMQ are not verified
+  ([Streaming Tools](Streaming%20Tools.md) section 16.5).
 * A change feed (section 8A) sees only what moves its high-water mark: no deletes, and no change
   that leaves the watermark column alone.
 * Broker connections read only: no produce to a topic and no broker administration. Pulsar is not a
