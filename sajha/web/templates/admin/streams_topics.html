@@ -10,6 +10,7 @@
     <small class="text-muted">{{ _('Every topic a streaming tool or broker connection offers: whether it serves, how much it keeps and for how long, and whether its source runs with no reader (materialized).') }}</small>
   </div>
   {% include "admin/_streams_subnav.html" %}
+  <p class="small">{% trans %}For a broker topic whose source runs on this worker the table also shows its decoder chains and lag by partition, and decode failures this worker counted (<code>sajha_stream_decode_failures_total</code> has every worker's).{% endtrans %}</p>
   <p class="small">{% trans d=_('enabled') if view.default_enabled else _('disabled'), me=view.ceilings.max_events, ma=view.ceilings.max_age_seconds, ti=view.ceilings.topic_idle_seconds %}A topic without a record is {{ d }} (<code>streams.topics.default_enabled</code>). Ceilings: at most {{ me }} events and {{ ma }} s of age retained (<code>streams.retention.*_limit</code>), and an idle TTL of at most {{ ti }} s (<code>streams.ttl.topic_idle_seconds</code>).{% endtrans %}</p>
   <section class="sn-box" aria-labelledby="s-t">
     <h2 id="s-t">{{ _('Topics') }}</h2>
@@ -20,7 +21,10 @@
         <tbody>
         {% for t in view.topics if not view.filter or t.base.startswith(view.filter ~ '/') %}
           {% set api = '/api/streams/topics/' ~ t.base|urlencode %}
-          <tr><td><code>{{ t.base }}</code>{% if t.tool %}<div class="sn-meta">{{ t.tool }}{% if t.kind %} · {{ t.kind }}{% endif %}</div>{% endif %}</td>
+          <tr><td><code>{{ t.base }}</code>{% if t.tool %}<div class="sn-meta">{{ t.tool }}{% if t.kind %} · {{ t.kind }}{% endif %}</div>{% endif %}
+            {% if t.decoders %}<div class="sn-meta">{% trans v=t.decoders.value|join(', '), k=t.decoders.key|join(', ') %}decoders: values {{ v }}; keys {{ k }}{% endtrans %}</div>{% endif %}
+            {% if t.lag %}<div class="sn-meta">{{ _('lag by partition:') }} {% for p, n in t.lag|dictsort %}{{ p }}: {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+            {% if t.decode_failures %}<div class="sn-meta"><span class="st st-warning">{{ _('decode failures') }}</span> {% for d, f in t.decode_failures|dictsort %}{{ d }}: {{ f.count }}{% if f.last_reason %} ({{ f.last_reason }}){% endif %}{% if not loop.last %}; {% endif %}{% endfor %}</div>{% endif %}</td>
             <td>{% if t.enabled %}<span class="st st-ok">{{ _('enabled') }}</span>{% else %}<span class="st st-info">{{ _('disabled') }}</span>{% endif %}</td>
             <td>{{ _('materialized') if t.materialized else _('peek') }}</td>
             <td>{% trans e=t.retention.max_events, a=t.retention.max_age_seconds %}{{ e }} events, {{ a }} s{% endtrans %}<div class="sn-meta">{% trans i=t.idle_ttl %}idle TTL {{ i }} s{% endtrans %}</div></td>

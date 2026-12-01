@@ -22,6 +22,7 @@ on.
 - How masking, the state view and a gap look in a result
 - How a watch starts a workflow, and how to switch every part off
 - How to make a tool over one topic in MCP Studio, with no code
+- How a Protobuf topic decodes through the Schema Registry, with no compiler
 
 ## Prerequisites
 
@@ -258,7 +259,50 @@ The first result is the state view: one row per order key, as in step 5, from a 
 named `order_status_stream` on **Streams → Topics**. If a policy rule asks for approval of
 `studio.deploy`, the deploy answers with an approval id; approve it on **Approvals** and deploy again.
 
-### 11. Switch it off again
+### 11. Read a Protobuf topic through the Schema Registry
+
+Message formats are a decoder chain per connection or topic
+([Streaming Tools](../architecture/Streaming%20Tools.md) section 16.6); Protobuf in the Confluent wire
+format needs only the registry's address. Start a Schema Registry beside the broker (on the broker's
+Docker network; `kafka:29092` is the broker's address inside that network in Confluent's usual
+two-listener setup) and write two orders with Confluent's Protobuf console producer, which registers
+the schema itself:
+
+```bash
+docker run -d --name schema-registry --network <the broker's network> -p 8081:8081 \
+  -e SCHEMA_REGISTRY_HOST_NAME=schema-registry -e SCHEMA_REGISTRY_LISTENERS=http://0.0.0.0:8081 \
+  -e SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS=PLAINTEXT://kafka:29092 confluentinc/cp-schema-registry:7.6.0
+docker exec kafka kafka-topics --bootstrap-server localhost:9092 --create --topic orders.proto --partitions 1
+printf 'P-1:{"order_id":"P-1","status":"PAID","total_cents":"1250"}\nP-2:{"order_id":"P-2","status":"NEW","total_cents":"990"}\n' | \
+  docker exec -i schema-registry kafka-protobuf-console-producer --bootstrap-server kafka:29092 --topic orders.proto \
+  --property schema.registry.url=http://localhost:8081 --property parse.key=true --property key.separator=: \
+  --property key.serializer=org.apache.kafka.common.serialization.StringSerializer \
+  --property value.schema='syntax = "proto3"; package shop; enum Status { NEW = 0; PAID = 1; } message Order { string order_id = 1; Status status = 2; int64 total_cents = 3; }'
+```
+
+Edit the `orders` connection: under **Apache Kafka options (from its driver)**, set **Schema registry url**
+to `http://localhost:8081` and save (an option the driver does not declare is refused, naming the
+nearest one). Enable `orders/orders.proto` on **Streams → Topics**, then:
+
+```bash
+call '{"tool":"orders__describe_topic","arguments":{"topic":"orders.proto"}}'
+call '{"tool":"orders__stream","arguments":{"topic":"orders.proto","mode":"events","start":"earliest"}}'
+```
+
+```json
+{"schemas": {"key": null, "value": {"subject": "orders.proto-value", "type": "PROTOBUF", "messages": ["shop.Order"], ...}}, ...}
+{"events": [{"seq": 1, "data": {"key": "P-1", "value": {"order_id": "P-1", "status": "PAID", "total_cents": "1250"},
+   "partition": 0, "offset": 0, "_decoded_by": {"value": "confluent-protobuf"}, ...}}, ...], ...}
+```
+
+The class was built from the registry's descriptor at run time; the 64-bit `total_cents` is text
+and the enum is its name, as in Protobuf's standard JSON mapping, and `_decoded_by` says how the value
+was decoded. A topic without a registry can name a descriptor set file and a message type instead
+(`protobuf_descriptor_file`, `protobuf_message_type`, `value_decoders: ["protobuf", "json", "binary"]`).
+This step was verified with the producer above against Confluent Schema Registry 7.6.0 and the tool
+calls run in-process (the broker test bench), not against the two-worker server of the other steps.
+
+### 12. Switch it off again
 
 On **Streams → Settings**, press **Switch off** on `streams.watches.enabled`: `sajha_stream_watch`
 answers "Tool not found" on every worker within seconds; **Restore** brings it back. The page can
@@ -269,6 +313,8 @@ delete the workflow, and finally:
 ```bash
 unset SAJHA_STREAMS_ENABLED          # the default is off; restart SAJHA
 docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic orders.status
+docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topic orders.proto
+docker rm -f schema-registry
 ```
 
 ## What you built
@@ -277,6 +323,7 @@ docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topi
 - Cursor reads that any worker can answer, the current state per key, and an explicit gap
 - A watch that started a workflow, visible in the console and the audit
 - A tool over one topic made in Studio's Stream creator, with no code
+- A Protobuf topic read as JSON through the Schema Registry
 - Every part switched off again from the console or configuration
 
 ## Next

@@ -180,6 +180,7 @@ the registry:
 | `description-length`: the tool's own description plus its folder's domain description is longer than `sajhanet.limits.max_description_chars` (1024), so SAJHA Net catalogs get the own description only ([Architecture §5](Architecture.md#domain-descriptions)) | warning |
 | `stream-config`: a [streaming tool](Streaming%20Tools.md)'s `stream` block passes the loader's checks (bounds, `readOnlyHint`, no `cache_ttl`, a known source kind, digest fields, modes, conflation), including one the loader refused, so the tool is not in the catalog | error |
 | `stream-held`: a streaming tool config the `streams.*` settings hold back, with why | info |
+| `broker-connection`: a Data Connectors record of a broker kind (`kafka`) loads, reported as `connection:<id>` with the reason its driver's option declaration gives when it does not (an unknown option and its nearest match, a missing one, an authentication profile's needs, a decoder chain); such a record offers no tools ([Streaming Tools §16.4](Streaming%20Tools.md#164-the-subscription-abstraction)) | error |
 | `llm-config`: an [LLM tool](LLM%20Tools.md)'s `llm` block passes the loader's checks (LLM Tools §5.2), including one the loader refused, so the tool is not in the catalog | error |
 | `llm-catalog`: every `tools.allow` pattern matches a tool; a `narrate` source is in the catalog | error |
 | `llm-annotations`: an LLM tool's config claims no less than its derived annotations (read-only only if every tool it may call is; destructive if any is) | warning |

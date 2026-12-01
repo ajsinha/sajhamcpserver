@@ -450,10 +450,10 @@ class StreamService:
         seqs = self.store.log_append_many(K.log(topic.name), events, max_len=ret['max_events'],
                                           max_age=ret['max_age_seconds'], ttl=ttl)
         state_on = bool(key_field) and settings.get('modes.state')
-        for ev, seq in zip(events, seqs):
+        for ev, seq, item in zip(events, seqs, items):
             ev['seq'] = seq
             if state_on:
-                self._state_put(topic, key_field, ev)
+                self._state_put(topic, key_field, ev, remove=bool(item.get('tombstone')))
         self.store.set(K.topic(topic.name), dict(topic.record(), last_used=self._last_used(topic.name),
                                                  last_event=_now()), ttl=ttl)
         self._wake(publish=True, topic=topic.name)
@@ -492,12 +492,15 @@ class StreamService:
                 cur[last] = '***'
         return data
 
-    def _state_put(self, topic: Topic, key_field: str, ev: Dict[str, Any]) -> None:
+    def _state_put(self, topic: Topic, key_field: str, ev: Dict[str, Any], remove: bool = False) -> None:
         key = paths.get(ev.get('data'), key_field, None)
         if key is None or isinstance(key, (dict, list)):
             return
         h = _digest8(key)
         sk = K.sv(topic.name, h)
+        if remove:                      # a tombstone (a broker message with no value) removes its key
+            self.store.delete(sk)
+            return
         cap = settings.get('limits.max_state_keys')
         # the existence check (a round trip) only matters near the key cap
         if self._state_keys(topic.name) >= 0.9 * cap and self.store.get(sk) is None \

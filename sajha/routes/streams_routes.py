@@ -146,12 +146,24 @@ def topics_view() -> Dict[str, Any]:
         for t in svc.live_topics():
             r = rows.setdefault(t['base'], {'base': t['base'], 'tool': t.get('tool')})
             r['instances'] = r.get('instances', 0) + 1
+            h = t.get('health') or {}            # a broker source run here: its decoders and lag
+            if h.get('decoders'):
+                r['decoders'] = h['decoders']
+            if h.get('lag') is not None:
+                r['lag'] = h['lag']
             r['size'] = r.get('size', 0) + int(t.get('size') or 0)
             r['last_event'] = max(r.get('last_event') or 0, t.get('last_event') or 0) or None
             r['oldest'] = t.get('oldest') if not r.get('oldest') else min(r['oldest'], t.get('oldest') or r['oldest'])
     for base, rec in records.items():
         rows.setdefault(base, {'base': base, 'tool': rec.get('tool')})
+    try:
+        from sajha.streams.decoders import failures
+        decode_failures = failures()
+    except Exception:
+        decode_failures = {}
     for base, r in rows.items():
+        if decode_failures.get(base):
+            r['decode_failures'] = decode_failures[base]
         rec = records.get(base)
         r['record'] = rec
         r['enabled'] = topics.enabled(base)

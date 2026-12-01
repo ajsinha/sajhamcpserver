@@ -76,10 +76,19 @@ SPEC: Dict[str, Tuple[type, Any, str]] = {
     'ttl.cursor_max_age_seconds': (int, 86400, 'max'),
     'ttl.topic_idle_seconds': (int, 3600, 'max'),
     'ttl.state_key_seconds': (int, 86400, 'max'),
+    # brokers and message formats (docs/architecture/Streaming Tools.md §16)
+    'brokers.headers': (bool, True, 'switch'),
+    'brokers.tombstones': (bool, True, 'switch'),
+    'decoders.max_bytes': (int, 1048576, 'max'),
+    'decoders.max_ms': (int, 1000, 'max'),
+    'decoders.max_depth': (int, 64, 'max'),
+    'decoders.json.big_numbers_as_text': (bool, True, 'switch'),
+    'decoders.protobuf.enabled': (bool, True, 'switch'),
 }
 
 #: smallest value an int key may take (a zero window or limit would make nothing work)
-_FLOOR = {'long_poll.max_wait_ms': 0, 'sources.poll.min_interval_seconds': 1}
+_FLOOR = {'long_poll.max_wait_ms': 0, 'sources.poll.min_interval_seconds': 1, 'decoders.max_bytes': 1,
+          'decoders.max_ms': 1, 'decoders.max_depth': 1}
 
 SETTINGS_CHANNEL = 'streams.settings'
 _REFRESH_SECONDS = 2.0

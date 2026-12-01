@@ -241,7 +241,7 @@ def _view_details(conn: Connection) -> Tuple[Dict[str, Dict[str, Any]], List[str
 def _stream_tools(conn: Connection) -> Dict[str, Dict[str, Any]]:
     """A broker connection: list and describe its topics, and a streaming tool over one topic
     (docs/architecture/Streaming Tools.md §8). The streaming tool is an ordinary streaming tool config:
-    the registry admits it only while streams and streams.sources.kafka are on."""
+    the registry admits it only while streams and streams.sources.<kind> (kafka) are on."""
     p = conn.id
     out: Dict[str, Dict[str, Any]] = {}
     if conn.tool_enabled('list_tables'):
@@ -271,7 +271,7 @@ def _stream_tools(conn: Connection) -> Dict[str, Dict[str, Any]]:
         cfg.pop('cache_ttl', None)
         cfg['annotations'] = dict(cfg['annotations'], idempotentHint=False, openWorldHint=True)
         cfg['stream'] = {
-            'source': {'type': 'kafka', 'connection': conn.id, 'topic_argument': 'topic'},
+            'source': {'type': conn.kind, 'connection': conn.id, 'topic_argument': 'topic'},
             'topic': f'{conn.id}/{{topic}}', 'key': ['topic'], 'key_field': '$.key',
             'modes': ['state', 'digest', 'events'],
             'retention': {'max_events': 5000, 'max_age_seconds': 3600},
@@ -574,10 +574,21 @@ def sync_all(registry=None) -> Dict[str, Any]:
 def kinds() -> List[Dict[str, Any]]:
     from sajha.connectors.drivers import driver_installed
     out = []
+    drivers = {}
+    try:                                   # broker kinds: their drivers declare the connection form
+        from sajha.streams import brokers
+        drivers = {k: brokers.driver_class(k) for k in brokers.kinds()}
+    except Exception as e:
+        logger.debug(f'broker drivers not listed: {e}')
     for kind, family in sorted(KINDS.items()):
-        module, pip = _PACKAGES.get(kind, ('', ''))
-        out.append({'kind': kind, 'name': _DIALECT_NAMES.get(kind, kind), 'family': family, 'module': module,
-                    'pip': pip, 'installed': driver_installed(kind), 'per_user': kind in PER_USER_KINDS})
+        drv = drivers.get(kind)
+        module, pip = _PACKAGES.get(kind) or (drv.PACKAGE if drv is not None else ('', ''))
+        row = {'kind': kind, 'name': _DIALECT_NAMES.get(kind) or (drv.title if drv is not None else kind),
+               'family': family, 'module': module, 'pip': pip, 'installed': driver_installed(kind),
+               'per_user': kind in PER_USER_KINDS}
+        if drv is not None:
+            row['broker'] = drv.form()
+        out.append(row)
     return out
 
 

@@ -86,6 +86,7 @@
           <input class="form-control form-control-sm" id="fUrl" placeholder="http://qdrant.internal:6333"></div>
         <div class="col-6 col-md-3"><label class="form-label" for="fPw">{{ _('Password / key reference') }}</label>
           <input class="form-control form-control-sm" id="fPw" placeholder="env:SHOP_DB_PASSWORD" autocomplete="off"></div>
+        <div class="col-12 k-broker" id="fBroker" style="display:none"></div>
         <div class="col-12 col-md-6"><label class="form-label" for="fOpts">{{ _('More options (JSON)') }}</label>
           <textarea class="form-control form-control-sm" id="fOpts" rows="2" placeholder='{"sslmode": "require", "warehouse": "WH"}'></textarea></div>
         <div class="col-12 col-md-6"><label class="form-label" for="fSecrets">{{ _('More secret references (JSON)') }}</label>
@@ -265,6 +266,45 @@ function kindChanged(){
   lab('fTables',broker?_t('Allowed topics (globs)'):_t('Allowed tables (globs)'));
   document.getElementById('fHost').placeholder=broker?'broker1:9092,broker2:9092':'db.internal';
   document.getElementById('fSchemas').parentNode.style.display=broker?'none':'';
+  renderBroker(broker?k:'');
+}
+// a broker kind's own options, generated from its driver's declaration (BrokerDriver.OPTIONS)
+var BROKER_COVERED={bootstrap_servers:1,sasl_username:1,sasl_password:1}, brokerKind=null;
+function brokerOptions(k){return (((KINDS[k]||{}).broker||{}).options||[]).filter(function(o){return !BROKER_COVERED[o.name]})}
+function renderBroker(k){
+  var box=document.getElementById('fBroker');
+  if(k===brokerKind)return;brokerKind=k;
+  if(!k){box.style.display='none';box.innerHTML='';return}
+  var b=(KINDS[k]||{}).broker||{}, groups={}, order=[];
+  brokerOptions(k).forEach(function(o){if(!groups[o.group]){groups[o.group]=[];order.push(o.group)}groups[o.group].push(o)});
+  var h='<details class="mt-1"><summary class="small">'+esc(_t('%(kind)s options (from its driver)',{kind:b.title||k}))+'</summary><div class="row g-2 mt-1">';
+  order.forEach(function(g){
+    h+='<div class="col-12 small text-muted text-uppercase">'+esc(g)+'</div>';
+    groups[g].forEach(function(o){
+      var id='bo_'+o.name, ph=o.secret?'env:NAME':(o.default==null?'':String(o.default)), ctl;
+      if(o.type==='choice'||o.type==='boolean'){
+        var ch=o.type==='boolean'?['true','false']:o.choices;
+        ctl='<select class="form-select form-select-sm" id="'+id+'"><option value="">'+esc(o.default==null?_t('(not set)'):_t('(default: %(d)s)',{d:String(o.default)}))+'</option>'+ch.map(function(c){return '<option value="'+esc(c)+'">'+esc(c)+'</option>'}).join('')+'</select>';
+      }else{ctl='<input class="form-control form-control-sm" id="'+id+'" autocomplete="off" placeholder="'+esc(ph)+'">'}
+      h+='<div class="col-12 col-md-4"><label class="form-label small" for="'+id+'">'+esc(o.label)+(o.secret?' ('+esc(_t('secret reference'))+')':'')+'</label>'+ctl+(o.help?'<div class="form-text">'+esc(o.help)+'</div>':'')+'</div>';
+    });
+  });
+  if((b.profiles||[]).length){h+='<div class="col-12 form-text">'+esc(_t('Profiles:'))+' '+b.profiles.map(function(p){return '<code>'+esc(p.name)+'</code> '+esc(p.title)}).join('; ')+'</div>'}
+  box.innerHTML=h+'</div></details>';box.style.display='';
+}
+function brokerCollect(k,opts,secrets){
+  brokerOptions(k).forEach(function(o){var el=document.getElementById('bo_'+o.name);if(!el)return;var x=el.value.trim();if(!x)return;
+    var val=x;
+    if(o.type==='integer'||o.type==='number')val=Number(x);
+    else if(o.type==='boolean')val=(x==='true');
+    else if(o.type==='list')val=list(x);
+    else if(o.type==='object'){try{val=JSON.parse(x)}catch(e){throw new Error(o.name+_t(': not valid JSON'))}}
+    if(o.secret)secrets[o.name]=x;else opts[o.name]=val});
+}
+function brokerFill(k,o,s){
+  renderBroker(k);
+  brokerOptions(k).forEach(function(opt){var el=document.getElementById('bo_'+opt.name), src=opt.secret?s:o;if(!el||!(opt.name in src))return;
+    var x=src[opt.name];el.value=(opt.type==='list'&&Array.isArray(x))?x.join(', '):(opt.type==='object'?JSON.stringify(x):String(x));delete src[opt.name]});
 }
 function formData(){
   var k=v('fKind'), fam=family(k), opts=json('fOpts'), secrets=json('fSecrets');
@@ -273,6 +313,7 @@ function formData(){
   if(fam==='stream'){if(opts.host){opts.bootstrap_servers=opts.host;delete opts.host}
     if(opts.user){opts.sasl_username=opts.user;delete opts.user}}
   if(v('fPw'))secrets[fam==='search'?'api_key':(fam==='stream'?'sasl_password':(k==='databricks'?'token':'password'))]=v('fPw');
+  if(fam==='stream')brokerCollect(k,opts,secrets);
   var d={id:v('fId'),kind:k,title:v('fTitle'),description:v('fDesc'),enabled:document.getElementById('fEnabled').checked,options:opts,secrets:secrets,
     limits:{},allow:{schemas:list(v('fSchemas')),tables:list(v('fTables')),deny_tables:list(v('fDeny'))},masking:[],
     tools:{query:document.getElementById('fQuery').checked,search:document.getElementById('fSearch').checked}};
@@ -291,7 +332,7 @@ function testConn(){var d;try{d=formData()}catch(e){return msg(e.message,false)}
 function saveConn(){var d;try{d=formData()}catch(e){return msg(e.message,false)}
   if(!editing)d.create=true;
   api('POST','/api/connectors',d).then(function(r){msg(r.message+((r.warnings||[]).length?' · '+r.warnings.join('; '):''),true);hideForm();load()}).catch(function(e){msg(e.message,false)})}
-function showForm(){editing=null;document.getElementById('formTitle').textContent=_t('Add connection');FIELDS.forEach(function(i){document.getElementById(i).value=''});
+function showForm(){editing=null;brokerKind=null;document.getElementById('formTitle').textContent=_t('Add connection');FIELDS.forEach(function(i){document.getElementById(i).value=''});
   document.getElementById('fId').disabled=false;['fEnabled','fQuery','fSearch'].forEach(function(i){document.getElementById(i).checked=true});
   kindChanged();msg('',true);document.getElementById('cxForm').style.display='block';document.getElementById('fId').focus()}
 function hideForm(){document.getElementById('cxForm').style.display='none';editing=null}
@@ -305,6 +346,7 @@ function editConn(id){
     if(family(d.kind)==='stream'){o.host=o.bootstrap_servers;o.user=o.sasl_username;delete o.bootstrap_servers;delete o.sasl_username}
     ['host','port','database','user','path','url'].forEach(function(k,i){set(['fHost','fPort','fDb','fUser','fPath','fUrl'][i],o[k]);delete o[k]});
     var pk=family(d.kind)==='search'?'api_key':(family(d.kind)==='stream'?'sasl_password':(d.kind==='databricks'?'token':'password'));set('fPw',s[pk]);delete s[pk];
+    if(family(d.kind)==='stream')brokerFill(d.kind,o,s);
     set('fOpts',Object.keys(o).length?JSON.stringify(o):'');set('fSecrets',Object.keys(s).length?JSON.stringify(s):'');
     var l=d.limits||{};set('fRows',l.max_rows);set('fBytes',l.max_bytes);set('fTimeout',l.timeout_seconds);set('fCache',d.cache_ttl||'');
     var a=d.allow||{};set('fSchemas',(a.schemas||[]).join(', '));set('fTables',(a.topics||a.tables||[]).join(', '));set('fDeny',(a.deny_tables||[]).join(', '));
