@@ -220,9 +220,20 @@ async def admin_streams_subscriptions_page(request: Request, auth: AuthContext =
     from sajha.streams import gate
     svc = await run_in_threadpool(_svc)
     subs = await run_in_threadpool(svc.admin_subscriptions) if svc else []
+    remote = await run_in_threadpool(_remote_handles)
     return await _page(request, auth, 'admin/streams_subscriptions.html', '/admin/streams/subscriptions',
                        {'state': gate.status()['state'], 'reason': gate.status()['reason'], 'subscriptions': subs,
-                        'now': time.time()})
+                        'remote': remote, 'now': time.time()})
+
+
+def _remote_handles() -> List[Dict[str, Any]]:
+    """Streams this server's users hold at other instances of a SAJHA Net (Streaming Tools.md §15)."""
+    try:
+        from sajha.net.integration.streams import admin_remote
+        return admin_remote()
+    except Exception as e:
+        logger.debug(f'streams: remote handles: {e}')
+        return []
 
 
 @router.get('/admin/streams/watches')
@@ -282,7 +293,8 @@ async def streams_topic_update(topic: str, request: Request, auth: AuthContext =
 @router.get('/api/streams/subscriptions')
 async def streams_subscriptions(auth: AuthContext = Depends(require_admin)):
     svc = _svc()
-    return await _run(lambda: {'subscriptions': svc.admin_subscriptions() if svc else []})
+    return await _run(lambda: {'subscriptions': svc.admin_subscriptions() if svc else [],
+                               'remote': _remote_handles()})
 
 
 @router.post('/api/streams/subscriptions/{sid}/close')

@@ -257,6 +257,7 @@ def instance_view(net: str, instance: str, auth=None) -> Optional[Dict[str, Any]
                           'version': r.get('version') or '',
                           'vendor': str(((r.get('entry') or {}).get('meta') or {}).get('vendor') or ''),
                           'external': bool(((r.get('entry') or {}).get('meta') or {}).get('external')),
+                          'stream': ((r.get('entry') or {}).get('meta') or {}).get('stream') or None,
                           'latency_ms': int(lat) if lat is not None else None,
                           'try_it': r['qualified_name'] if registered and r['state'] == 'active' else ''})
         tools.sort(key=lambda t: t['name'])

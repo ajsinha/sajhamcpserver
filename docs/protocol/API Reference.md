@@ -986,7 +986,7 @@ run here) the pages say why and the actions answer 409. Behaviour:
 | GET | `/api/streams/topics` | admin | `{topics, families, ceilings, default_enabled, allow_materialize}`. |
 | POST | `/api/streams/topics/{topic:path}` | admin | `{enabled?, materialized?, retention?: {max_events, max_age_seconds}, ttl?: {topic_idle_seconds}}`; 400 above a ceiling. |
 | POST | `/api/streams/topics/{topic:path}/purge` | admin | Delete the retained events (and state view) of every live instance of the topic; readers get a gap. |
-| GET | `/api/streams/subscriptions` | admin | `{subscriptions}`: owner, tool, topic, mode, age, reads, events, bytes, cursor position against the head. |
+| GET | `/api/streams/subscriptions` | admin | `{subscriptions, remote}`: owner, tool, topic, mode, age, reads, events, bytes, cursor position against the head, and `net` (net, peer, user, home handle) for a subscription held for another instance of a SAJHA Net; `remote`: the handles this server's users hold at other instances (host, net, qualified name, host subscription; [Streaming Tools](../architecture/Streaming%20Tools.md) §15). |
 | POST | `/api/streams/subscriptions/{sid}/close` | admin | `{reason}`: close it; the owner's next read is told the reason. |
 | GET | `/api/streams/watches` | admin | `{watches}`. |
 | GET | `/api/streams/watches/{wid}/fires` | admin | `{fires}`: the bounded fire history. |

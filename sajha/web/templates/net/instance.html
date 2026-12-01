@@ -44,9 +44,9 @@
   <article class="nt-card" data-text="{{ t.name|lower }} {{ t.alias|lower }} {{ t.qualified_name|lower }} {{ t.description|lower }}">
     <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
       <div class="nt-name">
-        <h2><code>{{ t.name }}</code></h2>
+        <h2><code>{{ t.name }}</code>{% if t.stream %} <span class="st st-info" title="{{ _('A streaming tool: calling it opens a stream held at this instance; read it with sajha_stream_read') }}">{{ _('stream') }}</span>{% endif %}</h2>
         <div class="nt-meta">{% if t.qualified_name %}{% trans qualified_name=t.qualified_name %}qualified <code>{{ qualified_name }}</code>{% endtrans %}{% endif %}
-          {% if t.alias %} {% trans alias=t.alias %}· alias <code>{{ alias }}</code>{% endtrans %}{% endif %}{% if t.version %} {% trans version=t.version %}· version {{ version }}{% endtrans %}{% endif %}{% if t.external %} {% trans vendor=t.vendor, name=i.name %}· vendor {{ vendor }}, external (via {{ name }}){% endtrans %}{% endif %}</div>
+          {% if t.alias %} {% trans alias=t.alias %}· alias <code>{{ alias }}</code>{% endtrans %}{% endif %}{% if t.version %} {% trans version=t.version %}· version {{ version }}{% endtrans %}{% endif %}{% if t.external %} {% trans vendor=t.vendor, name=i.name %}· vendor {{ vendor }}, external (via {{ name }}){% endtrans %}{% endif %}{% if t.stream %} {% trans modes=t.stream.modes|join(', ') %}· stream modes {{ modes }}{% endtrans %}{% if t.stream.watches %} {{ _('· watches') }}{% endif %}{% if t.stream.classified %} {% trans c=t.stream.classified %}· classified: {{ c }}{% endtrans %}{% endif %}{% endif %}</div>
       </div>
       <div class="text-end">
         <span class="st st-{{ t.state }}">{{ _('healthy') if t.state == 'active' else t.state }}</span>

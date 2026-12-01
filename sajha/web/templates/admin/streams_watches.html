@@ -24,7 +24,7 @@
         {% for w in view.watches %}
           {% set api = '/api/streams/watches/' ~ w.id %}
           <tr><td><code class="sn-hash">{{ w.id }}</code>{% if w.label %}<div class="sn-meta">{{ w.label }}</div>{% endif %}</td>
-            <td>{{ w.owner }}</td>
+            <td>{{ w.owner }}{% if w.net %}<div class="sn-meta"><span class="st st-info">{{ _('SAJHA Net') }}</span> {% trans peer=w.net.peer %}armed from {{ peer }}{% endtrans %}</div>{% endif %}</td>
             <td><code>{{ w.tool }}</code><div class="sn-meta">{{ w.condition.on }}: <code>{{ w.condition.match|tojson }}</code>{% if w.condition.aggregate %} · {{ w.condition.aggregate }} {{ w.condition.field }} / {{ w.condition.window_seconds }} s{% endif %}</div></td>
             <td><span class="st st-{{ {'armed': 'ok', 'paused': 'warning', 'fired': 'info', 'expired': 'info'}.get(w.state, 'info') }}">{{ w.state }}</span></td>
             <td class="opt">{{ w.fires }} / {{ w.max_fires }}{% if w.last_fire %}<div class="sn-meta">{% trans s=((view.now - w.last_fire) // 1)|int %}last {{ s }} s ago{% endtrans %}</div>{% endif %}</td>

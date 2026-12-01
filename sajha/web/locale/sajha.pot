@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: SAJHA MCP Server console VERSION\n"
 "Report-Msgid-Bugs-To: ajsinha@gmail.com\n"
-"POT-Creation-Date: 2026-12-01 09:14-0500\n"
+"POT-Creation-Date: 2026-12-01 09:18-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -174,7 +174,8 @@ msgid ""
 msgstr ""
 
 #. help catalog: architecture
-#: sajha/web/templates/admin/sajhanet.html:27 sajha/web/templates/common/_nav.html:33
+#: sajha/web/templates/admin/sajhanet.html:27 sajha/web/templates/admin/streams_subscriptions.html:24
+#: sajha/web/templates/admin/streams_watches.html:27 sajha/web/templates/common/_nav.html:33
 #: sajha/web/templates/common/_nav.html:91 sajha/web/templates/landing.html:104
 msgid "SAJHA Net"
 msgstr ""
@@ -4579,6 +4580,7 @@ msgstr ""
 #: sajha/web/templates/admin/sajhanet_activity.html:52
 #: sajha/web/templates/admin/sajhanet_overview.html:240
 #: sajha/web/templates/admin/sajhanet_reviews.html:30
+#: sajha/web/templates/admin/streams_subscriptions.html:46
 #: sajha/web/templates/admin/studio/studio_llm.html:75 sajha/web/templates/admin/tool_health.html:88
 #: sajha/web/templates/admin/tool_health.html:122 sajha/web/templates/admin/tool_health.html:177
 #: sajha/web/templates/admin/tool_versions.html:114 sajha/web/templates/composite/builder.html:118
@@ -5362,6 +5364,7 @@ msgstr ""
 #: sajha/web/templates/admin/apikeys_list.html:73 sajha/web/templates/admin/apikeys_view.html:36
 #: sajha/web/templates/admin/sajhanet_keys.html:42
 #: sajha/web/templates/admin/streams_subscriptions.html:18
+#: sajha/web/templates/admin/streams_subscriptions.html:46
 #: sajha/web/templates/admin/streams_watches.html:21 sajha/web/templates/monitoring/usage.html:209
 #: sajha/web/templates/net/_instance_admin.html:41
 msgid "Owner"
@@ -5615,7 +5618,8 @@ msgstr ""
 #. page script
 #: sajha/web/static/js/ask.js:31 sajha/web/templates/admin/sajhanet_blocks.html:27
 #: sajha/web/templates/admin/sajhanet_keys.html:27 sajha/web/templates/admin/sajhanet_overview.html:145
-#: sajha/web/templates/admin/sajhanet_reviews.html:65 sajha/web/templates/net/instance.html:28
+#: sajha/web/templates/admin/sajhanet_reviews.html:65
+#: sajha/web/templates/admin/streams_subscriptions.html:24 sajha/web/templates/net/instance.html:28
 #: sajha/web/templates/net/instances.html:80
 msgid "this server"
 msgstr ""
@@ -5648,6 +5652,14 @@ msgid ""
 "call."
 msgstr ""
 
+#: sajha/web/templates/net/instance.html:47
+msgid "A streaming tool: calling it opens a stream held at this instance; read it with sajha_stream_read"
+msgstr ""
+
+#: sajha/web/templates/net/instance.html:47
+msgid "stream"
+msgstr ""
+
 #: sajha/web/templates/net/instance.html:48
 #, python-format
 msgid "qualified <code>%(qualified_name)s</code>"
@@ -5666,6 +5678,20 @@ msgstr ""
 #: sajha/web/templates/net/instance.html:49
 #, python-format
 msgid "· vendor %(vendor)s, external (via %(name)s)"
+msgstr ""
+
+#: sajha/web/templates/net/instance.html:49
+#, python-format
+msgid "· stream modes %(modes)s"
+msgstr ""
+
+#: sajha/web/templates/net/instance.html:49
+msgid "· watches"
+msgstr ""
+
+#: sajha/web/templates/net/instance.html:49
+#, python-format
+msgid "· classified: %(c)s"
 msgstr ""
 
 #: sajha/web/templates/net/instance.html:52
@@ -6325,6 +6351,7 @@ msgstr ""
 #: sajha/web/templates/admin/connectors.html:265
 #: sajha/web/templates/admin/sajhanet_certificates.html:36
 #: sajha/web/templates/admin/sajhanet_tools.html:61 sajha/web/templates/admin/sajhanet_tools.html:78
+#: sajha/web/templates/admin/streams_subscriptions.html:46
 msgid "Host"
 msgstr ""
 
@@ -10714,10 +10741,15 @@ msgid "Stream"
 msgstr ""
 
 #: sajha/web/templates/admin/streams_subscriptions.html:18
+msgid "Origin"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:18
 msgid "Tool and topic"
 msgstr ""
 
 #: sajha/web/templates/admin/streams_subscriptions.html:19
+#: sajha/web/templates/admin/streams_subscriptions.html:47
 msgid "Age / idle"
 msgstr ""
 
@@ -10729,36 +10761,61 @@ msgstr ""
 msgid "Served"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_subscriptions.html:25
+#: sajha/web/templates/admin/streams_subscriptions.html:24
+#, python-format
+msgid "from %(peer)s in %(net)s"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:26
+#: sajha/web/templates/admin/streams_subscriptions.html:54
 #, python-format
 msgid "%(a)s s / %(i)s s"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_subscriptions.html:26
+#: sajha/web/templates/admin/streams_subscriptions.html:27
 #, python-format
 msgid "%(c)s of %(h)s (%(b)s behind)"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_subscriptions.html:27
+#: sajha/web/templates/admin/streams_subscriptions.html:28
 #, python-format
 msgid "%(r)s reads, %(e)s events, %(by)s bytes"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/audit.html:113 sajha/web/templates/admin/streams_subscriptions.html:28
+#: sajha/web/templates/admin/audit.html:113 sajha/web/templates/admin/streams_subscriptions.html:29
 msgid "closed"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_subscriptions.html:30
+#: sajha/web/templates/admin/streams_subscriptions.html:31
 msgid "Reason the owner will see at their next read:"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_subscriptions.html:30
+#: sajha/web/templates/admin/streams_subscriptions.html:31
 msgid "Force-close"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_subscriptions.html:32
+#: sajha/web/templates/admin/streams_subscriptions.html:33
 msgid "No open subscriptions."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:42
+msgid "Streams held at other instances"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:44
+msgid ""
+"Remote handles: streams this server's users opened on another instance of a SAJHA Net. The "
+"events, the subscription and its cursor stay at that instance; this server keeps only the handle "
+"and forwards every read there."
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:46
+msgid "Handle"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_subscriptions.html:47
+msgid "Reads"
 msgstr ""
 
 #: sajha/web/templates/admin/streams_topics.html:4
@@ -10927,6 +10984,11 @@ msgstr ""
 
 #: sajha/web/templates/admin/streams_watches.html:22
 msgid "Hands off to"
+msgstr ""
+
+#: sajha/web/templates/admin/streams_watches.html:27
+#, python-format
+msgid "armed from %(peer)s"
 msgstr ""
 
 #: sajha/web/templates/admin/streams_watches.html:30
@@ -15557,8 +15619,10 @@ msgstr ""
 #. page help: admin_streams_subscriptions_page
 #: sajha/web/page_help.py
 msgid ""
-"Open stream subscriptions: who holds each, its tool and topic, how far its cursor is behind the "
-"head and what it has been served; force-close one with a reason its owner sees."
+"Open stream subscriptions: who holds each, where it was opened from (this server or another "
+"instance of a SAJHA Net), its tool and topic, how far its cursor is behind the head and what it "
+"has been served; force-close one with a reason its owner sees. Below, the remote handles this "
+"server's users hold at other instances."
 msgstr ""
 
 #. page help: admin_streams_watches_page

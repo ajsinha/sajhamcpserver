@@ -21,6 +21,7 @@ State-store keys (all with TTLs): ``stream:topic:<t>``, ``stream:log:<t>``, ``st
 
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import logging
@@ -48,6 +49,26 @@ _HINT_URI = 'sajha://streams/topics/'
 
 class StreamError(ValueError):
     """The caller's mistake or a refusal (a tool error, not a server failure)."""
+
+
+#: Set by SAJHA Net (sajha/net/integration/streams.py) while this instance, as a host, serves a stream call
+#: forwarded from another instance (Streaming Tools.md §15): ``owner`` (``<net>/<sending instance>/<user>``),
+#: ``modes`` offered, ``redact`` (a function over event data, or None), ``idle_seconds``, ``max_seconds``,
+#: ``max_wait_ms``, ``watches`` and ``record`` (kept on the subscription: net, peer, user, home handle).
+_net_binding: contextvars.ContextVar[Optional[Dict[str, Any]]] = contextvars.ContextVar('sajha_stream_net',
+                                                                                       default=None)
+
+
+def net_binding() -> Optional[Dict[str, Any]]:
+    return _net_binding.get()
+
+
+def bind_net(binding: Dict[str, Any]):
+    return _net_binding.set(binding)
+
+
+def unbind_net(token) -> None:
+    _net_binding.reset(token)
 
 
 def _now() -> float:
@@ -209,6 +230,12 @@ class StreamService:
         from sajha.observability.caller import current
         return current()
 
+    def owner(self) -> str:
+        """Who owns subscriptions and watches now: the caller, or, for a call forwarded through SAJHA Net, the
+        net binding (never mixed with the same account's local subscriptions)."""
+        b = _net_binding.get()
+        return str(b['owner']) if b else self._caller().user_id
+
     def _subs(self, owner: Optional[str] = None) -> List[Dict[str, Any]]:
         out = []
         for _, rec in self.store.scan(K.sub()):
@@ -221,6 +248,11 @@ class StreamService:
         if not block.get('key_field'):
             declared = [m for m in declared if m != 'state']
         return [m for m in declared if settings.get(f'modes.{m}')]
+
+    def _allowed_modes(self, block: Dict[str, Any], ob: Dict[str, Any]) -> List[str]:
+        b = _net_binding.get()
+        return [m for m in self.modes_for(block) if (not ob.get('modes') or m in ob['modes'])
+                and (b is None or m in (b.get('modes') or ()))]
 
     def default_mode(self, block: Dict[str, Any]) -> str:
         allowed = self.modes_for(block)
@@ -544,11 +576,12 @@ class StreamService:
 
     @staticmethod
     def refuse_net() -> None:
-        """Streams are not offered across SAJHA Net yet (Streaming Tools.md section 15, Roadmap L63): a
-        call forwarded from another instance is refused even if an export rule named a stream tool."""
-        if _policy_source() == 'sajhanet':
-            raise StreamError('streams are not offered across SAJHA Net (Roadmap L63); open the stream on '
-                              'the instance that hosts it')
+        """A call forwarded from another instance reaches a stream only through SAJHA Net's stream binding
+        (``sajhanet.streams.*``, Streaming Tools.md §15); any other is refused, even if an export rule named a
+        stream tool."""
+        if _policy_source() == 'sajhanet' and _net_binding.get() is None:
+            raise StreamError('streams are not offered across SAJHA Net here; open the stream on the instance '
+                              'that hosts it')
 
     def open(self, tool: Any, arguments: Dict[str, Any]) -> Dict[str, Any]:
         self.refuse_net()
@@ -562,8 +595,8 @@ class StreamService:
         if not topics.enabled(topic.base):
             raise StreamError(f'the topic {topic.base} is not enabled; an administrator enables it on the '
                               'Streams > Topics page (/admin/streams/topics)')
-        caller = self._caller()
-        owner = caller.user_id
+        owner = self.owner()
+        nb = _net_binding.get()
         mine = self._subs(owner)
         if len(mine) >= settings.get('limits.max_subscriptions_per_user'):
             raise StreamError(f'you have {len(mine)} open streams, the most allowed '
@@ -574,7 +607,7 @@ class StreamService:
         if topic.name not in live and len(live) >= settings.get('limits.max_topics'):
             raise StreamError('the server has as many live topics as it allows (streams.limits.max_topics)')
         ob = self._obligation(tool, arguments)
-        allowed = [m for m in self.modes_for(block) if not ob.get('modes') or m in ob['modes']]
+        allowed = self._allowed_modes(block, ob)
         mode = arguments.get('mode') or next((m for m in [self.default_mode(block)] + allowed if m in allowed), None)
         if mode not in allowed:
             raise StreamError(f'mode {mode!r} is not available for this stream (available: '
@@ -592,12 +625,17 @@ class StreamService:
         idle = min(int(ttl_block.get('subscription_idle_seconds') or 10 ** 9), settings.get('ttl.subscription_idle_seconds'))
         lifetime = min(int(ttl_block.get('subscription_max_seconds') or 10 ** 9), settings.get('ttl.subscription_max_seconds'),
                        int(ob.get('max_lifetime') or 10 ** 9))
+        if nb:                                              # across a net: shorter lifetimes (sajhanet.streams.ttl.*)
+            idle = min(idle, int(nb.get('idle_seconds') or idle))
+            lifetime = min(lifetime, int(nb.get('max_seconds') or lifetime))
         sid = 'st_' + secrets.token_urlsafe(12)
         sub = {'id': sid, 'owner': owner, 'tool': tool.name, 'topic': topic.name, 'base': topic.base,
                'args_digest': _digest8(topic.args), 'mode': mode, 'created': now, 'last_read': now,
                'idle_seconds': idle, 'expires_max': now + lifetime, 'reads': 0, 'events': 0, 'bytes': 0,
                'first_seq': None, 'last_seq': after, 'transcript': '', 'gaps': 0,
                'source': _policy_source(), 'obligation': ob}
+        if nb:
+            sub['net'] = dict(nb.get('record') or {})
         self.store.set(K.sub(sid), sub, ttl=idle + _SUB_GRACE)
         self._audit('stream.open', owner, sub, 'success')
         result = self._result(sub, block, after, mode, self._cap(ob, arguments), wait_ms=0)
@@ -667,7 +705,7 @@ class StreamService:
         sub = self.store.get(K.sub(sid))
         if not isinstance(sub, dict):
             raise StreamError('unknown or expired stream_id; open the stream again')
-        if sub.get('owner') != self._caller().user_id:
+        if sub.get('owner') != self.owner():
             raise StreamError('unknown or expired stream_id; open the stream again')    # never reveal another's
         return sub
 
@@ -695,7 +733,7 @@ class StreamService:
         except cursors.CursorError as e:
             raise StreamError(str(e))
         ob = sub.get('obligation') or {}
-        allowed = [m for m in self.modes_for(block) if not ob.get('modes') or m in ob['modes']]
+        allowed = self._allowed_modes(block, ob)
         mode = arguments.get('mode') or sub.get('mode')
         if mode not in allowed:
             raise StreamError(f'mode {mode!r} is not available (available: {", ".join(allowed)})')
@@ -710,6 +748,9 @@ class StreamService:
         wait = int(arguments.get('wait_ms') or 0) if settings.get('long_poll.enabled') else 0
         wait = max(0, min(wait, settings.get('long_poll.max_wait_ms'),
                           int((block.get('read') or {}).get('max_wait_ms') or 10 ** 9)))
+        nb = _net_binding.get()
+        if nb is not None:                                  # across a net: below the hop's deadline
+            wait = min(wait, max(0, int(nb.get('max_wait_ms') or 0)))
         result = self._result(sub, block, int(cur['s']), mode, arguments, wait_ms=wait)
         self._account(sub, result)
         return result
@@ -785,7 +826,7 @@ class StreamService:
 
     def list_mine(self) -> Dict[str, Any]:
         self.refuse_net()
-        owner = self._caller().user_id
+        owner = self.owner()
         out = []
         for s in self._subs(owner):
             if s.get('closed'):
@@ -875,6 +916,14 @@ class StreamService:
         return ok
 
     @staticmethod
+    def _view(data: Any) -> Any:
+        """Event data as this reader may see it: across a net with ``redact``, classified fields redacted
+        (before filters, digests and projection, so none of them reads a redacted value)."""
+        nb = _net_binding.get()
+        fn = nb.get('redact') if nb else None
+        return fn(data) if fn is not None else data
+
+    @staticmethod
     def _project(data: Any, fields: Any) -> Any:
         if not fields or not isinstance(data, dict):
             return data
@@ -895,11 +944,12 @@ class StreamService:
                 break
             for seq, at, ev in batch:
                 scanned += 1
-                if keep is not None and not keep(ev.get('data')):
+                data = self._view(ev.get('data'))
+                if keep is not None and not keep(data):
                     cursor = seq
                     continue
                 item = {'seq': seq, 'time': ev.get('time'), 'ingest': ev.get('ingest'), 'id': ev.get('id'),
-                        'data': self._project(ev.get('data'), fields)}
+                        'data': self._project(data, fields)}
                 n = _size(item)
                 if used + n > max_bytes and out_events:
                     stop = 'max_bytes'
@@ -937,8 +987,9 @@ class StreamService:
                 break
             for seq, at, ev in batch:
                 cursor = seq
-                if keep is None or keep(ev.get('data')):
-                    events.append(dict(ev, seq=seq))
+                data = self._view(ev.get('data'))
+                if keep is None or keep(data):
+                    events.append(dict(ev, seq=seq, data=data))
         more = bool(self.store.log_read(log, cursor, 1))
         fields = (block.get('digest') or {}).get('fields')
         window = args.get('window_seconds')
@@ -974,6 +1025,9 @@ class StreamService:
         for _, entry in self.store.scan(K.sv(sub['topic'])):
             if not isinstance(entry, dict):
                 continue
+            if _net_binding.get() is not None:              # the key too, when its field is redacted
+                view = self._view(entry.get('data'))
+                entry = dict(entry, data=view, key=paths.get(view, block.get('key_field') or '$', entry.get('key')))
             if keep is not None and not keep(entry.get('data')):
                 continue
             rows.append(entry)
@@ -1189,7 +1243,7 @@ class StreamService:
             head = self.store.log_bounds(K.log(s.get('topic', '')))[1]
             out.append(dict({k: s.get(k) for k in ('id', 'owner', 'tool', 'topic', 'base', 'mode', 'args_digest',
                                                     'created', 'last_read', 'reads', 'events', 'bytes', 'last_seq',
-                                                    'expires_max', 'closed', 'source')},
+                                                    'expires_max', 'closed', 'source', 'net')},
                             head=head, behind=max(0, head - int(s.get('last_seq') or 0))))
         return sorted(out, key=lambda s: s.get('created') or 0)
 
@@ -1237,7 +1291,7 @@ class StreamService:
                          resource={'type': 'stream', 'name': sub.get('topic') or sub.get('base'),
                                    'id': sub.get('id'), 'tool': sub.get('tool')},
                          outcome=outcome, details=dict({'mode': sub.get('mode'), 'args_digest': sub.get('args_digest')},
-                                                       **details))
+                                                       **({'net': sub['net']} if sub.get('net') else {}), **details))
         except Exception as e:
             logger.debug(f'stream audit: {e}')
 

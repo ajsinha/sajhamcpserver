@@ -863,6 +863,12 @@ Written for someone who does *not* already know the field. Where a term has a ge
 | **Conflicts and reviews queue** | The SAJHA Net page listing what in a net needs a person: contract conflicts, tools held for review, name conflicts, description differences, own tools refused for their published name, and flagged catalogs. |
 | **Access matrix** | The SAJHA Net table of callers by row and hosts by column, saying in words whether each may call the other's tools, from this server's blocks and the blocks the other members publish. |
 | **Live activity** | The SAJHA Net page streaming cross-instance calls from this server's audit chain as they arrive (sent and served, refusals with their reason), with filters and each call's records by trace id. |
+| **Stream offer** | The `stream` object a host puts in a streaming tool's net metadata for one peer that lists the feature `streams`: the read modes offered (raw events only with `raw_events` on the export rule), whether watches may be armed, the classified-stream policy and the longest wait (`sajhanet.streams.*`). |
+| **Remote handle** | A home's `stream_id` (`sn_...`) for a stream held at another instance: issued by the home, pinned to the one host that opened it, read and closed there through the home's own stream tools and never moved to another host. |
+| **Wrapped cursor** | A host's stream cursor inside the home's own signed envelope, bound to the home user and the remote handle, so a forged or foreign cursor is refused at the home without a hop. It protects integrity, not secrecy. |
+| **Net binding** | What a host's stream service runs a forwarded stream call under: the owner `<net>/<sending instance>/<user>` (never mixed with local subscriptions), the modes offered, redaction, shorter lifetimes and the longest wait. |
+| **Continuation marker** | `_meta["io.sajha/net"].continues` on a forwarded call of a shared stream tool, naming the host subscription (and the home's handle) or watch it continues; a host checks it against the net, sending instance and user (`stream_unknown`, `stream_closed`, `stream_misaddressed`). |
+| **Watch follow** | How a home learns of fires of watches its users armed at a host: one signed `sajha_stream_watch` list call per host and owner every follow interval, the fires then recorded and handed off at the home. |
 
 ---
 

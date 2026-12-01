@@ -214,10 +214,67 @@ curl -s -X POST http://127.0.0.2:3003/api/tools/execute -H 'X-API-Key: sja_test_
 units__reset_counter needs input from you; call it over MCP 2026-07-28 from a client that can answer input requests
 ```
 
-### 7. Put the lab back
+### 7. Read a stream another member hosts
+
+A streaming tool (calling it opens a feed: [Tutorial 55](TUTORIAL_55_streaming_tools.md)) crosses the net
+only when both sides switch it on and the host names it in an export rule with `streams: true`; a glob
+never exports one. Put this in `run/risk-eu/local.yml` (the host; the `nets` list replaces the lab's, so
+it repeats it):
+
+```yaml
+streams: {enabled: true, topics: {default_enabled: true}}
+sajhanet:
+  streams:
+    serve: true
+    allow_test_admin_key: true      # the lab calls with the test admin key; a development switch only
+  nets:
+    - name: lab-net
+      instance_name: risk-eu
+      seeds: []
+      export:
+        - {tools: ['calc_*', 'llm_*', 'units__*']}
+        - {tools: [hazards_earthquakes_stream], streams: true}
+      import: [{tools: ['*']}]
+```
+
+and this in `run/cust-na/local.yml` (the home):
+
+```yaml
+streams: {enabled: true}
+sajhanet: {streams: {consume: true}}
+```
+
+Restart both (`lab.sh stop risk-eu cust-na`, then `lab.sh start`). `cust-na` now lists the feature
+`streams` (step 2's command shows it), and after the next catalog refresh it has
+`lab-net__risk-eu__hazards_earthquakes_stream`. Open it on `cust-na`, then read with the handle and
+cursor it gave you:
+
+```bash
+api() { curl -s -X POST http://127.0.0.2:3003/api/tools/execute -H 'X-API-Key: sja_test_admin_dev_key_0001' \
+  -H 'Content-Type: application/json' -d "$1"; }
+OPEN=$(api '{"tool":"lab-net__risk-eu__hazards_earthquakes_stream","arguments":{"min_magnitude":4.5}}')
+echo "$OPEN" | python3 -c "import json,sys; r=json.loads(json.load(sys.stdin)['result']['content'][0]['text']); \
+  print(r['stream_id'], r['mode'], r['origin'], r['cursor'][:12])"
+```
+
+```text
+sn_Xq3... state {'net': 'lab-net', 'instance': 'risk-eu'} n1.eyJjIjoi
+```
+
+The `stream_id` is `cust-na`'s own **remote handle**, pinned to `risk-eu`; the events, the subscription
+and the source stay on `risk-eu`. The cursor is `risk-eu`'s, wrapped in `cust-na`'s signed envelope, so
+a changed cursor is refused on `cust-na` without a call to `risk-eu`. Read on with `sajha_stream_read`
+(`{"stream_id": ..., "cursor": ...}`) as for a local stream: each read is one signed call to `risk-eu`. By
+default you get the state view and digests; raw events need `raw_events: true` on the rule. On `risk-eu`,
+**Streams → Subscriptions** shows the subscription with origin `cust-na` and the handle; on `cust-na`
+the same page lists the remote handle. Both audits have a `net.stream` record with the same handle pair
+and transcript digest. The design is [Streaming Tools](../architecture/Streaming%20Tools.md) section 15.
+
+### 8. Put the lab back
 
 Remove `countdown` and `reset_counter` from `risk-eu`'s `mcp_servers.json` and restart it, or reset
-`risk-eu` (`lab.sh reset risk-eu`, which regenerates its folder).
+`risk-eu` (`lab.sh reset risk-eu`, which regenerates its folder). Delete the two `local.yml` files of step 7
+(or reset `cust-na` too).
 
 ## What you learned
 
@@ -232,6 +289,8 @@ Remove `countdown` and `reset_counter` from `risk-eu`'s `mcp_servers.json` and r
 - Run as a task, a remote call is held by the host that runs it (a host listing `tasks`): your server's
   task follows it with signed `tasks/get` and `tasks/cancel`, so it outlives a restart of your server and
   the hop's deadline ([SAJHA Net](../architecture/SAJHA%20Net.md) section 9, "Tasks")
+- A streaming tool crosses only by an exact export rule with `streams: true`, to a home that lists
+  `streams`; the home's remote handle is pinned to the host, and every read is one signed call there
 
 ## Next
 

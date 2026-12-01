@@ -1241,6 +1241,26 @@ sajhanet:
     idle_timeout_seconds: 30       # home: no event or heartbeat for this long ends the stream (the call is cancelled)
     heartbeat_seconds: 10          # host: a heartbeat this often while nothing else is sent (below the idle timeout)
     progress_min_interval_ms: 100  # host: progress coalesced to one event per interval (the last kept)
+  streams:                         # streaming tools across the net (Streaming Tools.md §15); off by default
+    serve: false                   # host: offer streaming tools (an export rule with streams: true naming the tool)
+    consume: false                 # home: use other instances' streaming tools; lists the feature "streams"
+    modes: state,digest,events     # host ceiling; raw events also need raw_events: true on the export rule
+    classified: refuse             # refuse | redact | digest_only (an export rule's "classified" wins)
+    limits:
+      max_per_instance: 50         # host: open subscriptions per sending instance
+      max_per_user: 5              # host: per remote user; home: per local user
+      max_per_guest: 1             # host: per guest (map_roles) user
+      max_waiting_reads_per_instance: 4
+      max_waiting_reads: 8         # home
+    max_wait_ms: 10000             # longest wait of one read across the net (and below the hop's deadline)
+    ttl:
+      subscription_idle_seconds: 300
+      subscription_max_seconds: 3600
+    watches:
+      enabled: false
+      host_handoff: false          # host: a watch armed from another instance may start a workflow here
+      follow_interval_seconds: 15  # home: one signed call per host and owner this often
+    allow_test_admin_key: false    # host: development only
   # identity and authorization (docs/architecture/SAJHA Net.md §10-§11)
   user_identity: api_key           # api_key (the user's own key travels, verified by the host) | assertion (a
                                    # user assertion signed by the home; only a key id crosses) | token_exchange

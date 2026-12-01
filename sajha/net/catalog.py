@@ -292,6 +292,10 @@ class CatalogBook:
         # peer), as tool objects with ``_net`` (``origin`` within one net, none for a bridge) and ``_source``
         # (where the call goes; never served). Only used while ``reexport`` is on for this net.
         self.reexports = reexports
+        # streams across a net (§15.11): ``offer(peer, raw)`` decides, per peer, whether an own tool whose ``_net``
+        # carries a ``stream`` offer is offered (None: not offered) and with which offer; other tools pass as they are
+        self.offer = None
+        self.offer_version: Optional[Callable[[], str]] = None     # changes when what ``offer`` decides may change
         self.run_ttl = max(RUN_TTL_FLOOR, float(run_ttl))
         self.counters: Dict[str, int] = {}
         self._own_cache: Optional[Tuple[float, List[Dict[str, Any]]]] = None
@@ -442,7 +446,7 @@ class CatalogBook:
         if self.node.cfg.labels:
             meta['labels'] = dict(self.node.cfg.labels)
         for k in ('version', 'deprecated', 'data_classes', 'llm_tool', 'latency_ms_p50', 'health', 'per_user_results',
-                  'origin', 'vendor', 'external'):
+                  'origin', 'vendor', 'external', 'stream'):
             if extra.get(k) is not None:
                 meta[k] = extra[k]
         if 'version' in meta:
@@ -476,6 +480,14 @@ class CatalogBook:
             if not isinstance(name, str) or not name:
                 continue
             seen.add(name)
+            if (raw.get('_net') or {}).get('stream') is not None:
+                try:
+                    raw = self.offer(peer, raw) if self.offer is not None else None
+                except Exception as e:
+                    logger.warning(f'SAJHA Net {self.net}: stream offer of {name}: {e}')
+                    raw = None
+                if raw is None:
+                    continue                      # never offered by a wildcard rule or to a peer without ``streams``
             if self._export_allowed(peer, name):
                 out.append(self._exported(raw))
         for raw in self._reexported(peer):
@@ -517,6 +529,11 @@ class CatalogBook:
     def _recompute_digest(self, resign: bool = True) -> bool:
         tools = self.exports(None)
         rules_version = getattr(self.rules, 'version', None)          # an export rule change changes the digest
+        if self.offer_version is not None:
+            try:
+                rules_version = f'{rules_version}|{self.offer_version()}'
+            except Exception as e:
+                logger.debug(f'SAJHA Net {self.net}: offer version: {e}')
         d = 'sha256:' + hashlib.sha256(jcs.canonicalize([tools, str(rules_version)])).hexdigest()[:32]
         if d != self.kv.get('own_digest'):
             self.kv.set('own_digest', d)

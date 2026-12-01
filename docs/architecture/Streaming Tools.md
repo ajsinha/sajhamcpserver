@@ -10,8 +10,8 @@
 > decoder registry with JSON hardened and Protobuf, and Kafka completed (section 16). Still to build, in
 > the streaming wave of the [Implementation Plan](Implementation%20Plan.md#7d-wave-17-streaming-tools):
 > ActiveMQ beside Kafka (section 16.5). Each
-> section says which parts are planned. Streams across SAJHA Net are a separate design
-> (section 15). Keys are in the
+> section says which parts are planned. Streams across SAJHA Net are built
+> ([Roadmap](Roadmap.md) L63), off by default (section 15). Keys are in the
 > [Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools), routes
 > in the [API Reference](../protocol/API%20Reference.md), pages in [Architecture](Architecture.md)
 > section 10. A walk-through is [Tutorial 55](../tutorials/TUTORIAL_55_streaming_tools.md).
@@ -509,7 +509,7 @@ Reads are tool calls, so the existing choke point applies. The additions:
 | Notices | `streams.source_down:<topic>` (a source failing for a minute; cleared when it recovers), `streams.lag:<topic>` (a reader past 80% of the topic's retention behind its head; cleared when none is) and the two "off with a reason" notices of section 4 ([System Notices](System%20Notices.md)) |
 | Observability | Every open and read is a tool call, so it gets the `sajha_tool_*` metrics, a span and a usage-ledger row like any tool; the `sajha_stream_*` families ([Observability](Observability.md); `sajha/streams/metrics.py`) count events, conflation, results by mode and stop reason, gaps, waits, watch fires and source errors, labelled by streaming tool, never by topic or user |
 | Lint | `stream-config` reports every problem with a streaming tool config the loader refused, and `stream-held` a config the settings hold back ([Tool Quality](Tool%20Quality.md)) |
-| SAJHA Net | Streaming and shared stream tools are never offered into a net, and a stream call forwarded from another instance is refused (section 15) |
+| SAJHA Net | Off by default: no stream tool in any net catalog and every stream call forwarded from another instance refused. With `sajhanet.streams.*` on, a streaming tool is offered only by an exact export rule with `streams: true`, to peers that list `streams`; both ends govern every read; the shared stream tools are never exported (section 15) |
 
 ---
 
@@ -648,8 +648,8 @@ in `PAGE_HELP` (`sajha/web/page_help.py`). The routes are in the
 |---|---|---|
 | Streams overview | Enabled state and, when off, the reason; the backend and whether streams are per process; counts; live topics with source kind, the worker holding the source lease, retained events, time since the last event, subscribers and source health; open notices | none |
 | Topics | Every topic of every streaming tool, every topic with a record, and every live one: enabled, peek or materialized, retention and idle TTL against the ceilings, size; for a broker topic whose source runs on this worker, its decoder chains and lag by partition, and the decode failures this worker counted; templated tools (a broker connection's `<id>/{topic}`) with a form to enable a topic by name | Enable or disable; change retention and TTL; set or clear the materialize mark; purge the log |
-| Subscriptions | Who holds each, its tool, topic and mode, the policy source it was opened from, age, idle time, cursor position against the head, reads, events and bytes served | Force-close, with a reason the owner sees at the next read |
-| Watches | Owner, condition, state (armed, paused, fired, expired), fires, what it hands off to, expiry; the fire history of one | Pause, resume, delete |
+| Subscriptions | Who holds each, its origin (this server, or the instance of a SAJHA Net it was opened from, with the home's handle), its tool, topic and mode, the policy source it was opened from, age, idle time, cursor position against the head, reads, events and bytes served; and the remote handles this server's users hold at other instances (section 15) | Force-close, with a reason the owner sees at the next read (a home ends a remote stream so closed) |
+| Watches | Owner (and, for a watch armed through SAJHA Net, the instance it was armed from), condition, state (armed, paused, fired, expired), fires, what it hands off to, expiry; the fire history of one | Pause, resume, delete |
 | Settings | Every feature switch and limit: the configured value, where it came from (environment, file, default), the runtime override and the effective value; which keys need a restart | Switch off or lower, and restore, within the configured ceiling |
 | Data connectors (existing page, `sajha/web/templates/admin/connectors.html`) | The `kafka` kind in its Kinds list with whether `confluent-kafka` is installed; for it the form asks for bootstrap servers, SASL user and password reference, allowed topics and masking by field, and shows the driver's other options (authentication profile, TLS, registry, decoding, reading) generated from its declaration (section 16.4); Browse lists topics, describe shows one | Save, test, delete as today; "Manage in Streams" opens the Topics page filtered to the connection |
 
@@ -711,9 +711,9 @@ watches, through the stream tools.
 - A waiting read holds a worker thread; the caps in section 10 bound it.
 - No continuous stream processing, no broker administration, no produce to a topic.
 - No freshness or throughput parity with a managed streaming platform is claimed.
-- Streaming tools are not exported over SAJHA Net: they are left out of every net catalog and a
-  stream call forwarded from another instance is refused. The design for streams across a net is
-  [section 15](#15-streams-across-sajha-net-design-not-built).
+- Across SAJHA Net (section 15): no hints, no SQL over a remote window, no re-export or bridges, no
+  sponsored servers; a watch fire reaches the home within about one follow interval; the wrapped
+  cursor protects integrity, not secrecy.
 - A poll source never wraps another server's tool (a SAJHA Net or proxied server's tool).
 - Not yet built: ActiveMQ, and formats beyond Avro, JSON Schema, Protobuf, JSON and text (section 16).
   Of the Kafka-compatible platforms only Apache Kafka itself is verified (section 16.5).
@@ -780,18 +780,32 @@ watches, through the stream tools.
 - `tests/test_a2a_watch_fires.py` and `tests/test_a2a_push_durable.py`: the A2A fire modes, and
   durable push retries on every state backend available (a worker stopping after queuing a retry,
   or mid-attempt, and another delivering it; exactly one attempt per due retry; the bounds).
+- `tests/net/test_net_streams_across.py`, three instances in one process (section 15): everything
+  off by default; export only by an exact rule with `streams: true` and only to peers listing
+  `streams`; open, read and close with a pinned home handle; forged and foreign cursors refused
+  without a hop; identity isolation at the host; raw events, classified streams (refused,
+  `redact`, `digest_only`), the test admin key, guest caps; the host gone, blocked or the tool
+  withdrawn, and an unreachable host; a waiting read and its clamp; a watch followed by the home;
+  linked audit; 2025-11-25 hops refused.
 
 Planned: protocol-era and stdio tests of the shared tools, the adversarial cases in the
 [Adversarial QA Plan](Adversarial%20QA%20Plan.md), a broker container in CI, and the benchmark.
 
 ---
 
-## 15. Streams across SAJHA Net (design, not built)
+<a id="15-streams-across-sajha-net-design-not-built"></a>
 
-> **Status: design, not built** ([Roadmap](Roadmap.md) L63). No key, flag, record or refusal
-> named in this section exists. It describes how a streaming tool hosted on one instance of a
-> net would be used from another, on top of SAJHA Net as built ([SAJHA Net](SAJHA%20Net.md),
-> [SAJHA Net Protocol](../protocol/SAJHA%20Net%20Protocol.md)).
+## 15. Streams across SAJHA Net
+
+> **Status: built** ([Roadmap](Roadmap.md) L63), **off by default** (`sajhanet.streams.serve` and
+> `sajhanet.streams.consume`). The code is `sajha/net/integration/streams.py`, with the host's
+> admission in `sajha/net/routing.py` (`HostServer`, the `subscribe` and `continues` markers), the
+> per-peer offer in `sajha/net/catalog.py` (`CatalogBook.offer`) and the net binding in
+> `sajha/streams/service.py` (`bind_net`). The wire is
+> [protocol §15.11](../protocol/SAJHA%20Net%20Protocol.md#1511-streams-across-a-net); the keys are in
+> the [Configuration Reference](../getting-started/Configuration%20Reference.md#sajha-net). Not built
+> (below): hints, SQL over a remote window, re-export and bridges, sponsored servers, host-held tasks
+> for watches, and an encrypted cursor.
 
 **The idea.** A stream stays where its data is. The host keeps the event log, the
 subscription, the source lease and the cursor secret, as for a local caller. The home keeps
@@ -829,73 +843,123 @@ machinery on top. It is not proposed.
 
 ### How it works
 
-- **Export is explicit.** A streaming tool crosses only when an export rule names it and
-  carries `streams: true`, to peers that list a new feature flag, `streams`
-  ([feature flags](../protocol/SAJHA%20Net%20Protocol.md#62-feature-flags)). A wildcard rule
-  never exports one. The shared `sajha_stream_*` tools are never exported: each instance uses
-  its own, and a host serves them to a peer only for a subscription that peer opened.
-- **The handle is issued by the home and pinned to one host.** The home's own read, close
-  and list tools recognise a remote handle; read and close go to the pinned host by the
-  qualified route, which never falls back
-  ([names and resolution](SAJHA%20Net.md#82-names-and-resolution)); list answers from the
-  home's records with no hop. Resolution, preferences and the
+- **Export is explicit.** A streaming tool crosses only while `sajhanet.streams.serve` is on, when
+  an export rule names it by its exact name and carries `streams: true`, and only to peers that
+  list the feature flag `streams` ([feature flags](../protocol/SAJHA%20Net%20Protocol.md#62-feature-flags);
+  a home lists it while `sajhanet.streams.consume` is on). A pattern (`*`, `quakes_*`) never
+  exports one, and neither does a rule without `streams`. The host writes a **stream offer** into
+  the tool's catalog metadata for that peer: the modes offered, whether watches may be armed, the
+  classified-stream policy and the longest wait (`NetStreams.offer`). The shared `sajha_stream_*`
+  tools are never exported: each instance uses its own, and a host serves them to a peer only for
+  a subscription (or watch) that peer opened. Turning `consume` off at a home drops every remote
+  streaming tool from its registry.
+- **The handle is issued by the home and pinned to one host.** Calling the proxy of a remote
+  streaming tool forwards the open with `_meta["io.sajha/net"].subscribe = {handle}`, the home's
+  new handle (`sn_...`); the host that answered is pinned. The home's own `sajha_stream_read`,
+  `sajha_stream_close`, `sajha_stream_list` and `sajha_stream_watch` recognise a remote handle (or a
+  remote watch, `wn_...`); read and close go to the pinned host by the streaming tool's qualified
+  route, which never falls back ([names and resolution](SAJHA%20Net.md#82-names-and-resolution)),
+  as a call of the shared tool with `_meta["io.sajha/net"].continues = {subscription, handle}`;
+  list answers from the home's records with no hop. Resolution, preferences and the
   [waterfall fallback](SAJHA%20Net.md#91-waterfall-fallback) apply to opening by plain name
   only. A live stream is never moved to another host: when its host is unreachable the read
   fails retryably and the handle stays valid; when its host has left, been blocked, or the
   tool is withdrawn or quarantined ([one name, one contract](SAJHA%20Net.md#87-one-name-one-contract)),
-  the stream ends with the reason and a suggested start position for opening again.
+  the read answers `ended: true` with `end_reason` (`host_left`, `blocked`, `tool_withdrawn`,
+  `quarantined`, `closed_at_host`, `expired_at_host`, `ttl`), `stop_reason: ended` and a
+  `suggested_start` (`{time: <as-of of the last read>}`) for opening again, and the handle is gone.
 - **The cursor is the host's, wrapped by the home.** The host signs and verifies it under its
-  own secret, which never leaves it. The home wraps it in its own signed envelope bound to
-  the home user and the home handle, so a forged or foreign cursor is refused without a hop.
+  own secret, which never leaves it. The home wraps it in its own signed envelope (`n1.<body>.<mac>`,
+  HMAC under a key derived from `streams.cursor_secret`) bound to the home user and the home
+  handle, so a forged or foreign cursor, or the host's bare cursor, is refused without a hop.
   The wrapping protects integrity, not secrecy.
 - **The host owns the subscription under a net binding**: the net, the sending instance and
   the user the host resolved, as a host-held task is owned
   ([protocol §15.6](../protocol/SAJHA%20Net%20Protocol.md#156-progress-cancellation-input-and-tasks);
-  `sajha/net/integration/tasks.py`). It is not mixed with the same account's local
-  subscriptions, and another instance or user naming it gets the answer for a subscription
-  that does not exist. Identity is resolved again on every read
+  `sajha/net/integration/tasks.py`): its owner is `<net>/<sending instance>/<user>`. It is not
+  mixed with the same account's local subscriptions, and another instance or user naming it gets
+  the answer for a subscription that does not exist (`stream_unknown`); a call naming it with
+  another home handle, or through a shared tool that does not fit, is `stream_misaddressed`, and
+  one an administrator force-closed there is `stream_closed`. Identity is resolved again on every read
   ([identity resolvers](SAJHA%20Net.md#102-user-identity-identity-resolvers),
   [users across instances](SAJHA%20Net.md#113-users-across-instances)). Where a setting makes
   many home users one identity at the host (the test admin key, a per-member key, remote
   administrators), isolation between them is the home's, through its handle and wrapped
   cursor.
-- **Both ends govern every read.** The home re-checks access, policy, import rules and
-  blocks, and applies residency on arrival. The host runs its whole processing order
-  ([protocol §15.4](../protocol/SAJHA%20Net%20Protocol.md#154-host-processing-order)) with the
-  export rule of the streaming tool the subscription belongs to. Residency uses the streaming
-  tool's data classes, is decided before a subscription is created, and by default refuses a
-  classified stream; redaction (digests computed after it) and digest-only are options. The
-  home stores no events of a remote stream and never caches its results.
+- **Both ends govern every read.** The home re-checks access and policy on the streaming tool's
+  proxy, the forwarded call applies import rules, outbound blocks and residency, and the result
+  goes through residency on arrival. The host runs its whole processing order
+  ([protocol §15.4](../protocol/SAJHA%20Net%20Protocol.md#154-host-processing-order)) with blocks,
+  export rules and quarantine applied to the streaming tool the subscription belongs to, then
+  (step 10) the stream rule again, its own access and policy, and the stream service under a **net
+  binding** (`sajha.streams.service.bind_net`): the owner, the modes offered, redaction, the
+  shorter lifetimes and the longest wait. Residency uses the streaming tool's data classes (its
+  result classes and the marks of `stream.event_schema`), is decided before a subscription is
+  created, and by default refuses a classified stream (it is not even offered); a rule's
+  `classified: redact` redacts the classified fields of every event before filters, digests and
+  projection read it (a whole-event class cannot be redacted field by field and is refused), and
+  `classified: digest_only` offers window digests only. The home stores no events of a remote
+  stream and never caches its results.
+- **Raw events** (`events` mode) are offered only when the rule has `raw_events: true`; by default
+  a remote caller gets the state view and window digests. `sajhanet.streams.modes` is a further
+  ceiling.
+- **Who may open.** A stream is owned by a resolved user: a service call (no user) is refused, and
+  so is a call under the test admin key unless `sajhanet.streams.allow_test_admin_key` (a
+  development switch). A host caps open subscriptions per sending instance and per user, lower for
+  guest users (`map_roles`); a home caps its users' remote streams too. Lifetimes are shorter than
+  local ones (`sajhanet.streams.ttl.*`). A broker topic is opened for a peer only while it is
+  materialized at the host (no peek reads for peers).
 - **Audit on both sides is linked** by each call's trace id
   ([observability and audit](SAJHA%20Net.md#16-observability-and-audit)), by the pair of
-  handles recorded at both ends, and by the transcript digest the host returns with every
-  read and at close.
-- **Waiting reads** use the existing signed event stream of a forwarded call. The wait is
-  clamped below the hop's deadline, and both sides cap waiting reads, the host per sending
-  instance.
-- **Watches** are armed and evaluated at the host, under the net binding. The home follows
-  them with a periodic signed call per host and owner, and runs any workflow hand-off on the
-  home side as the home user. Hand-off at the host for a watch armed through the net is off
-  by default.
-- **Not in the first build:** re-export and bridges
+  handles recorded at both ends (the home's handle in the host's subscription record, the host's
+  subscription in the home's), and by the transcript digest the host returns with every read and
+  at close: `net.stream` records on both sides (`side`, `action`, `home_handle`, `subscription`,
+  `transcript`, `trace_id`), beside the ordinary `net.call` and `net.host_call` records and the
+  stream service's own `stream.open` and `stream.close` (which carry the net binding).
+- **Waiting reads** use the existing signed event stream of a forwarded call (heartbeats and
+  progress, then the result). The home clamps the wait to `sajhanet.streams.max_wait_ms` and to
+  the hop's deadline less two seconds, the host to its own `max_wait_ms`; the home caps its waiting
+  remote reads (`limits.max_waiting_reads`) and the host caps them per sending instance
+  (`limits.max_waiting_reads_per_instance`), answering at once over the cap.
+- **Watches** (`sajhanet.streams.watches.enabled`) are armed and evaluated at the host, under the
+  net binding, never by guests and never on a classified stream. The home keeps a record of each
+  (`wn_...`) and follows them with one signed `sajha_stream_watch {action: list}` call per host and
+  owner every `sajhanet.streams.watches.follow_interval_seconds` (one worker, on the net's agent
+  loop); a new fire is recorded at the home, announced on the watch's resource and handed off to a
+  workflow at the home as the home user (`streams.watches.workflow_handoff`). A watch armed through
+  the net that asks the host to start a workflow is refused unless
+  `sajhanet.streams.watches.host_handoff`.
+- **Not built:** re-export and bridges
   ([hops and re-export](SAJHA%20Net.md#14-hops-the-call-chain-budget-re-export-and-bridges)),
-  hints across a net, SQL over a remote window, sponsored servers. Each read is one hop
-  under the existing hop and call-chain budget.
+  hints across a net, SQL over a remote window (refused for a remote handle), sponsored servers,
+  a host-held task for watches, and an encrypted cursor. Each read is one hop under the existing
+  hop and call-chain budget.
 
 ### Protocol and configuration
 
-The additions are additive: the feature flag; a stream offer in a streaming tool's catalog
-metadata; a marker on a forwarded call of a shared tool that names the subscription it
-continues; refusal reasons for an unknown, closed or wrongly addressed subscription. An
-instance that does not list the flag never receives streaming tools in a catalog, so older
-peers are unaffected. It is defined for 2026-07-28 hops only, as streaming, input requests
-and tasks are.
+The additions are additive ([protocol §15.11](../protocol/SAJHA%20Net%20Protocol.md#1511-streams-across-a-net)):
+the feature flag `streams`; a stream offer in a streaming tool's catalog metadata
+(`_meta["io.sajha/net"].stream`); the `subscribe` marker on an open and the `continues` marker on
+a forwarded call of a shared tool, naming the subscription or watch it continues; the refusal
+reasons `stream_unknown`, `stream_closed` and `stream_misaddressed` (-32602). An instance that
+does not list the flag never receives streaming tools in a catalog, so older peers are
+unaffected. It is defined for 2026-07-28 hops only, as streaming, input requests and tasks are: a
+home never sends a stream call on a 2025-11-25 hop, and a host refuses one
+(`unsupported_version`).
 
-It is off by default under a planned `sajhanet.streams.*` group, with separate switches for
-serving and consuming, the modes offered to peers (raw events not offered by default), the
-policy for classified streams, limits per sending instance and per user, shorter lifetimes
-than local ones, and switches for watches and host-side hand-off. The Streams and SAJHA Net
-console pages gain an origin column, remote handles and a stream badge; no new page.
+It is off by default under `sajhanet.streams.*` (every key is in the
+[Configuration Reference](../getting-started/Configuration%20Reference.md#sajha-net)): separate
+switches for serving and consuming, the modes offered, the default policy for classified streams,
+limits per sending instance, per user and per guest, waiting-read caps and the longest wait,
+shorter lifetimes than local ones, switches for watches and host-side hand-off, the follow
+interval, and the test-admin-key switch. The per-rule options are `streams`, `raw_events` and
+`classified` on an entry of `sajhanet.nets[].export`.
+
+**Console.** No new page: Streams > Subscriptions has an origin column (this server, or the
+instance a subscription was opened from, with the home's handle) and lists the remote handles this
+server's users hold at other instances; Streams > Watches marks a watch armed through the net; a
+SAJHA Net instance page shows a stream badge, the modes offered, watches and the classified policy
+on a remote streaming tool.
 
 ### Owner decisions (2026-11-30)
 
@@ -919,14 +983,15 @@ The open questions of this design were settled by the owner:
 9. **The wrapped cursor** protects integrity only; encrypting it is for a net that spans
    organisations, later.
 
-Order: the remaining single-server phases of the streaming wave come first, then this design.
+Each decision is built as stated above.
 
-### Until it is built
+### With everything off
 
-Since 8.16.0, streaming tools and the shared stream tools are left out of every net catalog
-(`_is_stream_tool` in `sajha/net/integration/catalogs.py`), a stream call forwarded from another
-instance is refused (`StreamService.refuse_net`), and a poll source refuses another server's tool
-as its target. No stream result is therefore a remote result to cache.
+With `sajhanet.streams.serve` and `.consume` off (the default), the 8.16.0 guard holds: streaming
+tools and the shared stream tools are left out of every net catalog (`_is_stream_tool` in
+`sajha/net/integration/catalogs.py`), a stream call forwarded from another instance is refused
+(`StreamService.refuse_net`, which lets a call through only under the net binding), and a poll
+source refuses another server's tool as its target (with streams across a net on too).
 
 ---
 
