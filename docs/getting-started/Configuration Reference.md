@@ -302,6 +302,25 @@ The reader is `sajha/auth/oauth/settings.py` unless the table says otherwise. Se
 | `mcp.apps.enabled` | `true` | Enables the `io.modelcontextprotocol/ui` extension on 2026-07-28 requests. | `sajha/core/mcp_apps.py`, `sajha/core/mcp_modern.py` |
 | `mcp.apps.dir` | not in YAML / `config/apps` | Extra `*.html` views, served alongside the bundled views. | `sajha/core/mcp_apps.py` |
 
+## a2a
+
+The A2A surface (`/a2a`, `/.well-known/agent.json`; methods in the
+[API Reference](../protocol/API%20Reference.md#a2a-discovery-a2a_routespy)). Every key is read live
+through `_get`, so `SAJHA_A2A_*` overrides apply without a restart.
+
+| Key | Default | Meaning | Reader |
+|-----|---------|---------|--------|
+| `a2a.streaming.enabled` | `true` | Serves `message/stream` and `tasks/resubscribe` (SSE) and sets `capabilities.streaming` in the agent card. When `false` both methods answer `-32601`. Open streams count against `mcp.subscriptions.max_streams`. | `sajha/routes/a2a_routes.py` |
+| `a2a.streaming.keepalive_seconds` | `15` (min 0.05) | An SSE comment line (`: keep-alive`) after this long without an event. | `sajha/routes/a2a_routes.py` |
+| `a2a.streaming.max_stream_seconds` | `900` (min 1) | A stream ends after this long even if its task has not finished; `tasks/resubscribe` re-attaches. | `sajha/routes/a2a_routes.py` |
+| `a2a.push.enabled` | `false` | Serves `tasks/pushNotificationConfig/*`, accepts `configuration.pushNotificationConfig` on `message/send` and `message/stream`, delivers notifications and sets `capabilities.pushNotifications`. When `false` the methods answer `-32003`. | `sajha/a2a/push.py` |
+| `a2a.push.max_attempts` | `4` (min 1) | Attempts per notification. A network error, 408, 429 or 5xx is retried; another status is not. | `sajha/a2a/push.py` |
+| `a2a.push.backoff_seconds` | `2` (min 0) | The wait before the first retry; it doubles for each retry after that. | `sajha/a2a/push.py` |
+| `a2a.push.timeout_seconds` | `10` (min 1) | Timeout of one attempt. | `sajha/a2a/push.py` |
+| `a2a.push.max_configs_per_task` | `5` (min 1) | Push notification configs one task may hold. | `sajha/a2a/push.py` |
+| `a2a.push.workers` | `4` (min 1) | Delivery threads per process (read when the pool is first used). | `sajha/a2a/push.py` |
+| `a2a.push.allow_private_networks` | `false` | Allows webhook URLs on private addresses. Loopback, link-local, cloud metadata and reserved addresses stay refused (the outbound fetch guard, `tools.outbound.*`); a host in `tools.outbound.exempt_hosts` is always allowed. | `sajha/a2a/push.py` |
+
 ## config
 
 Reader: Settings.

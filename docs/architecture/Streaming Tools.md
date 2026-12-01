@@ -57,7 +57,7 @@ because all of them end in `BaseMCPTool.execute_with_tracking`
 (`sajha/tools/base_mcp_tool.py`). It survives three facts recorded in the
 [MCP Protocol Guide](../protocol/MCP%20Protocol%20Guide.md): the 2026-07-28 path has no
 stream resumption (a dropped stream is a cancelled request), that path has no
-server-to-client requests, and REST and A2A are buffered.
+server-to-client requests, and REST and A2A `message/send` are buffered.
 
 ### What MCP offers, and what each is used for here
 
@@ -367,14 +367,14 @@ expire    reaper                idle or maximum lifetime passed: closed with rea
 
 ### The two eras
 
-| | 2026-07-28 | 2025-11-25 | REST, A2A, stdio |
-|---|---|---|---|
-| Open, read, close, watch | `tools/call` | `tools/call` | the tool-execute endpoint, `tasks/send`, `tools/call` |
-| Read position | the cursor, in arguments | the same | the same |
-| Liveness while waiting | SSE answer with progress | SSE answer or the session stream | none: keep waits short |
-| Stream hint | `subscriptions/listen` with `resourceSubscriptions` | `resources/subscribe` and the session's `GET /mcp` stream, on the same worker | stdio: notification lines; REST, A2A: none |
-| Watch as a task | yes (tasks extension) | a watch id to poll | a watch id |
-| Resume | read again with the cursor | the same | the same |
+| | 2026-07-28 | 2025-11-25 | REST, stdio | A2A |
+|---|---|---|---|---|
+| Open, read, close, watch | `tools/call` | `tools/call` | the tool-execute endpoint, `tools/call` | `message/send` or `message/stream` |
+| Read position | the cursor, in arguments | the same | the same | the same |
+| Liveness while waiting | SSE answer with progress | SSE answer or the session stream | none: keep waits short | `message/stream`: progress as `working` status updates |
+| Stream hint | `subscriptions/listen` with `resourceSubscriptions` | `resources/subscribe` and the session's `GET /mcp` stream, on the same worker | stdio: notification lines; REST: none | none |
+| Watch as a task | yes (tasks extension) | a watch id to poll | a watch id | yes: the A2A task, with streaming events and push notifications |
+| Resume | read again with the cursor | the same | the same | the same; `tasks/resubscribe` for a task |
 
 The data path is identical everywhere. A client that uses no hint and no task is still
 correct.
@@ -423,6 +423,17 @@ mean, sum, change, first, last, distinct) over the last window matches and keeps
   when it first fires (or with `fired: false` when it expires first), `cancelled` when the watch is
   deleted. `tasks/cancel` deletes the watch. Other clients get a watch id and poll `get` or listen
   for the hint.
+- **As an A2A task.** Armed through `/a2a` (`message/send` or `message/stream` running
+  `sajha_stream_watch`), the watch records the A2A task (`a2a_task_id`) and the task records the
+  watch (`metadata["sajha.watch_id"]`), as `sajha/a2a/watches.py` describes. The task stays
+  `working` while the watch is armed or paused. Its first fire, on whichever worker evaluates it,
+  adds an artifact named `watch fire` with the fire record and completes the task, as for an MCP
+  task; the fire goes out as an `artifact-update` and a final `status-update` on the task's
+  stream (`message/stream`, `tasks/resubscribe`) and as a push notification to the task's
+  registered webhooks (signed, retried, audited). A watch that expired without firing completes
+  the task with `fired: false`, and one deleted another way cancels it, when the task is next
+  read. A2A `tasks/cancel` deletes the watch. The methods and the push are in the
+  [API Reference](../protocol/API%20Reference.md#a2a-discovery-a2a_routespy).
 - A watch is a standing side effect: the watch tool is not read-only, policy can require
   approval for a workflow hand-off, the number of fires defaults to one, a cooldown is
   required above that, and every watch has a TTL.
@@ -604,7 +615,8 @@ watches, through the stream tools.
 - **Wake me when.** A model should not poll for an hour. It arms a watch and ends its turn.
   The client polls the watch (`get`) or listens for its hint; or the watch starts a workflow,
   which can call tools, ask Ask SAJHA, wait for a person and deliver its output. A 2026-07-28
-  client with the tasks extension can instead follow the watch as an MCP task (section 6).
+  client with the tasks extension can instead follow the watch as an MCP task, and an A2A agent
+  as an A2A task that streams and pushes the fire to its webhook (section 6).
 - **Model-sized results.** When the caller is a model (the policy source `ask` or `openai_api`), a
   result holds at most 50 events or rows and fits Ask SAJHA's `ai.ask.max_result_chars`, and a read
   waits at most 5 s: a model's run has a time budget, and a longer wait is what a watch is for
@@ -628,7 +640,8 @@ watches, through the stream tools.
 
 ## 13. Limits of this design
 
-- Not push. Latency is the poll interval or the long-poll wait.
+- Not push, except a watch's fire: reading events has the latency of the poll interval or the
+  long-poll wait; a fire reaches an A2A agent's webhook (section 6).
 - No event log on the `database` state backend (section 4); `memory` is one worker.
 - Retained events do not survive a Redis restart or, on `memory`, the process.
 - At-least-once, with explicit gaps; no exactly-once.

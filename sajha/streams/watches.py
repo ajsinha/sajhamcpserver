@@ -17,7 +17,8 @@ Conditions (the policy condition grammar, sajha/policy/model.py, over a value):
 On a fire (each action optional, idempotent per fire): record the fire (bounded history), publish a
 stream hint for the watch's resource ``sajha://streams/watches/<id>``, and, when
 ``streams.watches.workflow_handoff`` is on, start a workflow run as the watch's owner with an
-idempotency key. ``max_fires`` defaults to one; above one a cooldown of at least
+idempotency key; a watch armed through ``/a2a`` also finishes its A2A task (sajha/a2a/watches.py).
+``max_fires`` defaults to one; above one a cooldown of at least
 ``streams.watches.min_cooldown_seconds`` is required. A watch is a standing side effect, so its
 tool (``sajha_stream_watch``) is not read-only.
 """
@@ -155,7 +156,15 @@ class WatchService:
             tctx = current_context()
         except Exception:
             tctx = None
-        if tctx is not None and getattr(tctx, 'task_id', None):
+        a2a_task = getattr(tctx, 'a2a_task_id', None) if tctx is not None else None
+        if a2a_task:
+            # Called through /a2a: the A2A task stays working until the watch first fires
+            # (sajha/a2a/watches.py), and tasks/cancel on it deletes the watch
+            self.store.update(K(wid), lambda c: dict(c, a2a_task_id=a2a_task) if isinstance(c, dict) else None)
+            tctx.a2a_watch_id = wid
+            out['how'] = ('The A2A task completes when the watch first fires (tasks/get, tasks/resubscribe or a '
+                          'push notification); tasks/cancel deletes the watch.')
+        elif tctx is not None and getattr(tctx, 'task_id', None):
             tctx.remote_task = {'kind': TASK_KIND, 'watch_id': wid, 'status': 'working',
                                 'status_message': 'Watch armed; the task completes when it first fires'}
             out['how'] = 'Follow the task (tasks/get or notifications/tasks); tasks/cancel deletes the watch.'
@@ -332,6 +341,12 @@ class WatchService:
         self.streams._audit('stream.watch.fire', rec.get('owner'), {'id': rec['id'], 'topic': rec.get('topic'),
                                                                     'tool': rec.get('tool')}, 'success',
                             fire=n, workflow=entry.get('workflow'))
+        if rec.get('a2a_task_id'):
+            try:
+                from sajha.a2a.watches import on_fire
+                on_fire(rec, entry)
+            except Exception as e:
+                logger.warning(f'watch {rec["id"]}: A2A task {rec["a2a_task_id"]} not updated: {e}')
         if settings.get('hints.enabled'):
             try:
                 from sajha.core.change_bus import RESOURCE_UPDATED, get_change_bus

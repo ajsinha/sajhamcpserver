@@ -42,7 +42,7 @@ from sajhaclient.client import SajhaClient
 from sajhaclient.mcp_client import MCPClient, MCPSSEClient, MCPWebSocketClient
 from sajhaclient.mcp_client import TransportCoalgebra, HTTPTransport, SSETransport, WSTransport
 from sajhaclient.mcp_client import ClientPipeline, bisimilar
-from sajhaclient.a2a_client import A2AClient
+from sajhaclient.a2a_client import A2AClient, verify_push_notification
 # Standard MCP client: importing it does NOT import the optional `mcp` SDK;
 # that happens lazily when a SajhaMCPClient is constructed.
 from sajhaclient.standard import SajhaMCPClient, SajhaMCPSyncClient
@@ -57,7 +57,7 @@ __all__ = [
     'SajhaConfig',
     # Clients
     'SajhaClient', 'MCPClient', 'MCPSSEClient', 'MCPWebSocketClient', 'A2AClient',
-    'SajhaMCPClient', 'SajhaMCPSyncClient',
+    'SajhaMCPClient', 'SajhaMCPSyncClient', 'verify_push_notification',
     # Auth
     'AuthProvider', 'NoAuth', 'ApiKeyAuth', 'JWTAuth', 'OAuthAuth',
     # Exceptions

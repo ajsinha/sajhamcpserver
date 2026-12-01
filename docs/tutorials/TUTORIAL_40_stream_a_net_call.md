@@ -101,7 +101,7 @@ The events come half a second apart, as the tool reports them, not all at the en
    reordered, dropped or spliced event would have ended the call with `event_invalid` or `event_order`.
 
 The same call over the other transports (2025-11-25 HTTP with SSE, HTTP+SSE, WebSocket, stdio) relays the
-progress the same way; REST and A2A get the final result only
+progress the same way; REST and A2A `message/send` get the final result only
 ([MCP Protocol Guide](../protocol/MCP%20Protocol%20Guide.md), "Progress and cancellation per transport").
 
 ### 4. Cancel a remote call

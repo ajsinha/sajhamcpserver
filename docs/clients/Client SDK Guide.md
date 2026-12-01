@@ -508,7 +508,28 @@ a2a.send_task("Compare TSLA and RIVN", session_id=session)
 | `send_task(text, session_id=None, metadata=None)` | `tasks/send` | Sends a single text part |
 | `get_task(task_id)` | `tasks/get` | |
 | `cancel_task(task_id)` | `tasks/cancel` | |
-| `send_and_wait(text, timeout=60, poll_interval=1.0)` | `tasks/send` then polls `tasks/get` | Returns when the task reaches `completed`, `failed` or `cancelled`. Raises `SajhaA2AError` if a polled task fails or the wait times out. |
+| `send_and_wait(text, timeout=60, poll_interval=1.0)` | `tasks/send` then polls `tasks/get` | Returns when the task reaches `completed`, `failed`, `canceled` (or the older spelling `cancelled`) or `rejected`. Raises `SajhaA2AError` if a polled task fails or the wait times out. |
+| `send_message(text=None, *, data=None, skill=None, arguments=None, context_id=None, push_config=None)` | `message/send` | `skill` and `arguments` name the tool exactly (a `data` part `{"skill", "arguments"}`); `push_config` (`{url, token?, authentication?}`) registers a webhook for the task |
+| `stream_message(...)` | `message/stream` | Same arguments plus `timeout`. A sync iterator over the stream's results: the `Task`, then `status-update` and `artifact-update` events; it ends after the event with `final: true` or when the server ends the stream |
+| `resubscribe(task_id, timeout=None)` | `tasks/resubscribe` | The `Task` as it is now, then its events |
+| `astream_message(...)`, `aresubscribe(task_id, timeout=None)` | the same | Async iterators (the blocking reads run in a thread) |
+| `set_push_config(task_id, url, token=None, authentication=None, config_id=None)` | `tasks/pushNotificationConfig/set` | Returns the stored config; its `token` (made by the server when you give none) is what `verify_push_notification` needs |
+| `get_push_config(task_id, config_id=None)`, `list_push_configs(task_id)`, `delete_push_config(task_id, config_id)` | `tasks/pushNotificationConfig/get`, `list`, `delete` | Your own configs only |
+
+```python
+from sajhaclient import A2AClient, SajhaConfig, verify_push_notification
+
+a2a = A2AClient(SajhaConfig(base_url="http://localhost:3002", api_key="sja_your_key"))
+for event in a2a.stream_message(skill="calc_capm", arguments={}):
+    print(event["kind"], event.get("status", {}).get("state"))
+
+# in your webhook handler, with the raw body and the request headers:
+ok = verify_push_notification(body, headers, token)   # token header, signature and timestamp (300 s)
+```
+
+Streaming needs `a2a.streaming.enabled` on the server, push notifications `a2a.push.enabled`; the
+agent card's `capabilities` says which are on. What the server sends is in the
+[API Reference](../protocol/API%20Reference.md#a2a-discovery-a2a_routespy).
 
 HTTP and JSON-RPC errors raise `SajhaA2AError`. Network failures raise `SajhaConnectionError`.
 
