@@ -1,0 +1,541 @@
+{% extends "common/base.html" %}
+<!--
+Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.com
+Studio "Stream" creator: a form for a streaming tool's stream block -> a config file in config/tools/.
+The source kinds and their fields come from the source registry (StreamSource.FORM).
+Guide: docs/studio/MCP Studio Stream Tool Creator Guide.md; design: docs/architecture/Streaming Tools.md
+-->
+{% block title %}{{ _('Stream - MCP Studio - SAJHA MCP Server') }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .form-section { margin-bottom: 18px; overflow: hidden; }
+    .section-header { padding: 12px 18px; font-weight: 600; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .section-body { padding: 16px 18px; }
+    .creator-header { padding: 22px; margin-bottom: 18px; }
+    .st-pre { background: var(--sajha-nav-to); color: var(--sajha-on-nav); border-radius: 10px; padding: 12px;
+              font-size: .875rem; max-height: 520px; overflow: auto; white-space: pre; margin: 0; }
+    .st-code { font-family: var(--font-mono, monospace); font-size: .875rem; }
+    .st-err { color: var(--bs-danger, #b02a37); font-size: .875rem; margin-top: 4px; }
+    .st-err:empty { display: none; }
+    .st-warn { font-size: .875rem; margin-top: 4px; }
+    .st-warn:empty { display: none; }
+    .st-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto; gap: 8px; align-items: start; margin-bottom: 8px; }
+    @media (max-width: 767.98px) { .st-row { grid-template-columns: 1fr; } }
+    .st-kind { cursor: pointer; }
+    .st-kind input { margin-right: 6px; }
+    #stMessage:empty { display: none; }
+    .st-hidden { display: none !important; }
+</style>
+{% include 'admin/studio/_studio_theme.html' %}
+{% endblock %}
+
+{% block content %}
+{% include "admin/studio/_studio_nav.html" %}
+{% include "admin/studio/_folder_field.html" %}
+<div class="container-fluid py-3">
+    <nav aria-label="{{ _('breadcrumb') }}" class="mb-3">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a href="{{ url_for('dashboard') }}">{{ _('Dashboard') }}</a></li>
+            <li class="breadcrumb-item"><a href="{{ url_for('studio_home') }}">MCP Studio</a></li>
+            <li class="breadcrumb-item active" aria-current="page">{{ _('Stream') }}</li>
+        </ol>
+    </nav>
+
+    <div class="creator-header">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div>
+                <h1 class="h3"><i class="bi bi-broadcast me-2" aria-hidden="true"></i>{{ _('Create a streaming tool') }}</h1>
+                <p class="subtitle mb-0">{{ _('A realtime feed as a tool, with no code: choose where its events come from, how long they are kept and how callers read them. The config is checked by the loader\'s and the linter\'s own rules and deployed through the same review gate as Describe a tool.') }}</p>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{{ guide_url('MCP Studio Stream Tool Creator Guide.md') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>{{ _('Guide') }}</a>
+                <a href="{{ guide_url('Streaming Tools.md') }}" class="btn btn-outline-light btn-sm"><i class="bi bi-book me-1" aria-hidden="true"></i>{{ _('Design') }}</a>
+            </div>
+        </div>
+    </div>
+
+    {% if stream_options.gate.state != 'on' %}
+    <div class="alert alert-warning" role="status"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>{{ _('Streaming tools cannot run on this server now:') }} <code>{{ stream_options.gate.reason }}</code></div>
+    {% endif %}
+    <div id="stMessage" class="alert" role="status" aria-live="polite"></div>
+
+    <div class="row">
+        <div class="col-xl-7">
+            <form id="stForm" novalidate>
+            <!-- 1. Source -->
+            <div class="form-section">
+                <div class="section-header"><i class="bi bi-plug" aria-hidden="true"></i>{{ _('1. Where the events come from') }}</div>
+                <div class="section-body">
+                    <fieldset>
+                        <legend class="form-label fw-bold fs-6">{{ _('Source kind') }}</legend>
+                        <div id="stKinds" class="d-flex flex-column gap-1"></div>
+                        <div class="st-err" data-error="source.type"></div>
+                    </fieldset>
+                    <div id="stSourceFields" class="mt-3"></div>
+                    <div id="stKeyArgs" class="mt-3 st-hidden">
+                        <label class="form-label fw-bold" for="stKeyArguments">{{ _('Key arguments') }} <span class="fw-normal text-muted small">{{ _('(optional)') }}</span></label>
+                        <select id="stKeyArguments" class="form-select" multiple size="4" aria-describedby="stKeyArgsHelp"></select>
+                        <div class="form-text" id="stKeyArgsHelp">{{ _('Arguments of the polled tool a caller may set when opening the stream; each value is its own topic.') }}</div>
+                        <div class="st-err" data-error="key_arguments"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. The tool -->
+            <div class="form-section">
+                <div class="section-header"><i class="bi bi-card-text" aria-hidden="true"></i>{{ _('2. The tool') }}</div>
+                <div class="section-body">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" for="stName">{{ _('Name') }}</label>
+                            <input id="stName" class="form-control st-code" maxlength="64" placeholder="orders_stream" autocomplete="off"
+                                   pattern="[a-z][a-z0-9_]{2,63}" aria-describedby="stNameHelp" required>
+                            <div class="form-text" id="stNameHelp">{{ _('Lowercase letters, digits and underscores.') }}</div>
+                            <div class="st-err" data-error="name"></div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label fw-bold" for="stDescription">{{ _('Description') }}</label>
+                            <textarea id="stDescription" class="form-control" rows="2" maxlength="1000" required></textarea>
+                            <div class="form-text">{{ _('Say what the feed carries and when to use it. How to read and close a stream is added for you.') }}</div>
+                            <div class="st-err" data-error="description"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3. Reading -->
+            <div class="form-section">
+                <div class="section-header"><i class="bi bi-eye" aria-hidden="true"></i>{{ _('3. How callers read it') }}</div>
+                <div class="section-body">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" for="stKeyField">{{ _('Key field') }} <span class="fw-normal text-muted small">{{ _('(needed for the state view)') }}</span></label>
+                            <input id="stKeyField" class="form-control st-code" list="stKeyFields" placeholder="$.id" autocomplete="off">
+                            <datalist id="stKeyFields"></datalist>
+                            <div class="st-err" data-error="key_field"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <span class="form-label fw-bold d-block" id="stModesLabel">{{ _('Modes') }}</span>
+                            <div role="group" aria-labelledby="stModesLabel" class="d-flex gap-3 flex-wrap" id="stModes"></div>
+                            <div class="st-err" data-error="modes"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" for="stDefaultMode">{{ _('Default mode') }}</label>
+                            <select id="stDefaultMode" class="form-select"></select>
+                            <div class="st-err" data-error="default_mode"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 4. Retention -->
+            <div class="form-section">
+                <div class="section-header"><i class="bi bi-hourglass-split" aria-hidden="true"></i>{{ _('4. What is kept') }}</div>
+                <div class="section-body">
+                    <div class="row g-2">
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" for="stMaxEvents">{{ _('Events kept') }}</label>
+                            <input id="stMaxEvents" type="number" min="1" class="form-control" value="{{ stream_options.limits.max_events }}"
+                                   max="{{ stream_options.limits.max_events_limit }}" aria-describedby="stMaxEventsHelp">
+                            <div class="form-text" id="stMaxEventsHelp">{% trans value=stream_options.limits.max_events_limit %}At most {{ value }} (<code>streams.retention.max_events_limit</code>).{% endtrans %}</div>
+                            <div class="st-err" data-error="retention.max_events"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" for="stMaxAge">{{ _('Oldest event kept (seconds)') }}</label>
+                            <input id="stMaxAge" type="number" min="1" class="form-control" value="{{ stream_options.limits.max_age_seconds }}"
+                                   max="{{ stream_options.limits.max_age_limit_seconds }}" aria-describedby="stMaxAgeHelp">
+                            <div class="form-text" id="stMaxAgeHelp">{% trans value=stream_options.limits.max_age_limit_seconds %}At most {{ value }} (<code>streams.retention.max_age_limit_seconds</code>).{% endtrans %}</div>
+                            <div class="st-err" data-error="retention.max_age_seconds"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label fw-bold" for="stConflate">{{ _('Conflation interval (ms)') }} <span class="fw-normal text-muted small">{{ _('(optional)') }}</span></label>
+                            <input id="stConflate" type="number" min="0" class="form-control" placeholder="0" aria-describedby="stConflateHelp">
+                            <div class="form-text" id="stConflateHelp">{{ _('Keep only the latest event per key field in each interval; empty or 0: off.') }}</div>
+                            <div class="st-err" data-error="conflate"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 5. Digest -->
+            <div class="form-section">
+                <div class="section-header"><i class="bi bi-bar-chart" aria-hidden="true"></i>{{ _('5. Digest fields') }} <span class="fw-normal text-muted small">{{ _('(optional)') }}</span></div>
+                <div class="section-body">
+                    <p class="small text-muted">{{ _('What a digest summarises per field. With none, numeric fields get min, max, mean and last, and the rest a distinct count.') }}</p>
+                    <div id="stDigest"></div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" id="stAddDigest"><i class="bi bi-plus" aria-hidden="true"></i>{{ _('Add a field') }}</button>
+                    <div class="st-err" data-error="digest"></div>
+                </div>
+            </div>
+
+            <!-- 6. Topic (administrators) -->
+            <div class="form-section">
+                <div class="section-header"><i class="bi bi-collection" aria-hidden="true"></i>{{ _('6. Its topic') }}</div>
+                <div class="section-body">
+                    {% if stream_options.is_admin %}
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="stEnableTopic"{% if not stream_options.topics.default_enabled %} checked{% endif %}>
+                        <label class="form-check-label" for="stEnableTopic">{{ _('Enable its topic when it is deployed') }}</label></div>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" id="stMaterialized"{% if not stream_options.topics.allow_materialize %} disabled{% endif %}>
+                        <label class="form-check-label" for="stMaterialized">{{ _('Materialized: the source runs with no reader (otherwise a peek read: only while someone reads)') }}</label></div>
+                    {% else %}
+                    <p class="small mb-0">{{ _('Peek read: the source runs only while someone reads. An administrator enables the topic, and may materialize it, on the Streams > Topics page.') }}</p>
+                    {% endif %}
+                    <div class="st-err" data-error="topic"></div>
+                </div>
+            </div>
+            </form>
+        </div>
+
+        <div class="col-xl-5">
+            <div class="form-section" style="position: sticky; top: 80px">
+                <div class="section-header"><i class="bi bi-filetype-json" aria-hidden="true"></i>{{ _('Generated config') }}</div>
+                <div class="section-body">
+                    <div id="stGeneral" class="alert alert-danger st-hidden" role="alert"></div>
+                    <div id="stWarnings" class="alert alert-warning st-hidden" role="status"></div>
+                    <pre class="st-pre" id="stPreview" tabindex="0" aria-label="{{ _('Generated config') }}">{}</pre>
+                    <p class="small mt-2 mb-1">{{ _('Policy for this deploy:') }} <span id="stPolicy" class="st-code">-</span></p>
+                    <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="stApprove">
+                        <label class="form-check-label" for="stApprove">{{ _('I have reviewed this config; deploy exactly this version') }}</label></div>
+                    <div class="d-flex gap-2 mt-2">
+                        <button type="button" class="btn btn-outline-primary" id="stCheck"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>{{ _('Check') }}</button>
+                        <button type="button" class="btn btn-primary" id="stDeploy" disabled><i class="bi bi-cloud-upload me-1" aria-hidden="true"></i>{{ _('Deploy') }}</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script nonce="{{ csp_nonce() }}">
+(function () {
+    const OPT = {{ stream_options|tojson }};
+    const $ = id => document.getElementById(id);
+    let kind = '', toolDetail = null, topicsOf = {}, last = null, timer = null;
+
+    function el(tag, attrs, text) {
+        const e = document.createElement(tag);
+        Object.entries(attrs || {}).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== false) e.setAttribute(k, v === true ? '' : v); });
+        if (text !== undefined) e.textContent = text;
+        return e;
+    }
+    function message(text, kindOf) {
+        const m = $('stMessage');
+        m.className = 'alert alert-' + (kindOf || 'info');
+        m.textContent = text || '';
+    }
+    async function call(method, path, body) {
+        const r = await fetch(path, {method, headers: {'Content-Type': 'application/json'}, credentials: 'same-origin',
+                                     body: body ? JSON.stringify(body) : undefined});
+        try { return await r.json(); } catch (e) { return {success: false, error: 'HTTP ' + r.status}; }
+    }
+
+    // ── source kinds, from the registry ──
+    function kindInfo() { return OPT.kinds.find(k => k.kind === kind) || null; }
+    function renderKinds() {
+        const box = $('stKinds');
+        OPT.kinds.forEach((k, i) => {
+            const id = 'stKind_' + i;
+            const row = el('div', {'class': 'form-check'});
+            const input = el('input', {type: 'radio', name: 'stKind', id, value: k.kind, 'class': 'form-check-input', disabled: !k.enabled});
+            const label = el('label', {'for': id, 'class': 'form-check-label st-kind'});
+            label.appendChild(el('code', {}, k.kind));
+            label.appendChild(document.createTextNode(' ' + (k.summary || '') + (k.enabled ? '' : ' (' + k.why_off + ')')));
+            row.appendChild(input); row.appendChild(label); box.appendChild(row);
+            input.addEventListener('change', () => { kind = k.kind; toolDetail = null; renderSource(); schedule(); });
+        });
+    }
+    function fieldId(name) { return 'stSrc_' + name; }
+    function addError(container, name) { container.appendChild(el('div', {'class': 'st-err', 'data-error': 'source.' + name})); }
+
+    function renderSource() {
+        const box = $('stSourceFields');
+        box.innerHTML = '';
+        const k = kindInfo();
+        $('stKeyArgs').classList.toggle('st-hidden', kind !== 'poll');
+        fillKeyFields();
+        if (!k) return;
+        if (!k.form) {   // a kind with no form metadata: its settings as one JSON object
+            const wrap = el('div', {'class': 'mb-2'});
+            wrap.appendChild(el('label', {'class': 'form-label fw-bold', 'for': fieldId('_json')}, _t('Source settings (JSON object)')));
+            const ta = el('textarea', {id: fieldId('_json'), 'class': 'form-control st-code', rows: 4});
+            ta.value = '{}';
+            ta.addEventListener('input', schedule);
+            wrap.appendChild(ta);
+            wrap.appendChild(el('div', {'class': 'form-text'}, _t('This source kind declares no form; give its stream.source settings.')));
+            addError(wrap, '_json');
+            box.appendChild(wrap);
+            return;
+        }
+        k.form.forEach(f => box.appendChild(renderField(f)));
+    }
+
+    function renderField(f) {
+        const wrap = el('div', {'class': 'mb-3', 'data-field': f.name});
+        const id = fieldId(f.name);
+        const label = el('label', {'class': 'form-label fw-bold', 'for': id}, f.label || f.name);
+        if (!f.required) label.appendChild(el('span', {'class': 'fw-normal text-muted small'}, ' ' + _t('(optional)')));
+        wrap.appendChild(label);
+        let input;
+        if (f.type === 'tool') {
+            input = el('select', {id, 'class': 'form-select'});
+            input.appendChild(el('option', {value: ''}, _t('Choose a tool')));
+            OPT.tools.forEach(t => input.appendChild(el('option', {value: t.name}, t.name + (t.description ? ' - ' + t.description : ''))));
+            input.addEventListener('change', async () => { await loadTool(input.value); schedule(); });
+        } else if (f.type === 'connection') {
+            input = el('select', {id, 'class': 'form-select'});
+            input.appendChild(el('option', {value: ''}, OPT.connections.length ? _t('Choose a connection') : _t('No kafka connection in Data Connectors')));
+            OPT.connections.forEach(c => input.appendChild(el('option', {value: c.id}, c.label + ' (' + c.id + ')')));
+            input.addEventListener('change', async () => { await loadTopics(input.value); schedule(); });
+        } else if (f.type === 'broker_topic') {
+            input = el('input', {id, 'class': 'form-control st-code', list: id + '_list', autocomplete: 'off'});
+            wrap.appendChild(el('datalist', {id: id + '_list'}));
+        } else if (f.type === 'resource') {
+            input = el('input', {id, 'class': 'form-control st-code', list: id + '_list', autocomplete: 'off', placeholder: 'sajha-federation://...'});
+            const dl = el('datalist', {id: id + '_list'});
+            OPT.resources.forEach(r => dl.appendChild(el('option', {value: r.uri}, r.name)));
+            wrap.appendChild(dl);
+        } else if (f.type === 'multichoice') {
+            input = el('div', {id, 'class': 'd-flex gap-3 flex-wrap', role: 'group'});
+            (f.choices || []).forEach((c, i) => {
+                const cid = id + '_' + i, row = el('div', {'class': 'form-check'});
+                const cb = el('input', {type: 'checkbox', id: cid, value: c, 'class': 'form-check-input'});
+                cb.addEventListener('change', schedule);
+                row.appendChild(cb); row.appendChild(el('label', {'for': cid, 'class': 'form-check-label st-code'}, c));
+                input.appendChild(row);
+            });
+        } else if (f.type === 'choice') {
+            input = el('select', {id, 'class': 'form-select'});
+            (f.choices || []).forEach(c => input.appendChild(el('option', {value: c}, c)));
+        } else if (f.type === 'arguments') {
+            input = el('div', {id, 'data-arguments': '1'});
+            input.appendChild(el('p', {'class': 'small text-muted mb-0'}, _t('Choose a tool first.')));
+        } else if (f.type === 'path') {
+            input = el('input', {id, 'class': 'form-control st-code', list: id + '_list', autocomplete: 'off', placeholder: '$.field'});
+            wrap.appendChild(el('datalist', {id: id + '_list', 'data-paths': f.paths || ''}));
+        } else {
+            const numeric = f.type === 'integer' || f.type === 'number';
+            const least = f.min_setting ? (OPT.limits.settings || {})[f.min_setting] : null;
+            input = el('input', {id, 'class': 'form-control' + (numeric ? '' : ' st-code'), type: numeric ? 'number' : 'text',
+                                 min: numeric ? (least || 1) : null, step: f.type === 'integer' ? 1 : null});
+            if (f.default !== undefined) input.value = f.default;
+        }
+        if (input.tagName !== 'DIV') input.addEventListener('input', schedule);
+        wrap.insertBefore(input, wrap.children[1] || null);
+        if (f.help) wrap.appendChild(el('div', {'class': 'form-text'}, f.help));
+        addError(wrap, f.name);
+        return wrap;
+    }
+
+    async function loadTool(name) {
+        toolDetail = null;
+        if (name) {
+            const d = await call('GET', '/api/studio/stream/tools/' + encodeURIComponent(name));
+            if (d.success) toolDetail = d.tool; else message(d.error, 'danger');
+        }
+        renderArguments();
+        fillPaths();
+        const sel = $('stKeyArguments');
+        sel.innerHTML = '';
+        Object.keys(((toolDetail || {}).input_schema || {}).properties || {}).forEach(p => sel.appendChild(el('option', {value: p}, p)));
+        if (toolDetail && !$('stName').value) $('stName').value = (name + '_stream').slice(0, 64);
+        fillKeyFields();
+    }
+    function renderArguments() {
+        document.querySelectorAll('[data-arguments]').forEach(box => {
+            box.innerHTML = '';
+            const props = ((toolDetail || {}).input_schema || {}).properties || {};
+            const names = Object.keys(props);
+            if (!toolDetail) { box.appendChild(el('p', {'class': 'small text-muted mb-0'}, _t('Choose a tool first.'))); return; }
+            if (!names.length) { box.appendChild(el('p', {'class': 'small text-muted mb-0'}, _t('This tool takes no arguments.'))); return; }
+            names.forEach(n => {
+                const p = props[n] || {}, id = 'stArg_' + n;
+                const row = el('div', {'class': 'st-row'});
+                const lab = el('label', {'for': id, 'class': 'form-label st-code mb-0'}, n + ((toolDetail.required || []).includes(n) ? ' *' : ''));
+                let input;
+                if (Array.isArray(p.enum)) {
+                    input = el('select', {id, 'class': 'form-select', 'data-arg': n, 'data-type': p.type || 'string'});
+                    input.appendChild(el('option', {value: ''}, ''));
+                    p.enum.forEach(v => input.appendChild(el('option', {value: String(v)}, String(v))));
+                } else if (p.type === 'boolean') {
+                    input = el('select', {id, 'class': 'form-select', 'data-arg': n, 'data-type': 'boolean'});
+                    ['', 'true', 'false'].forEach(v => input.appendChild(el('option', {value: v}, v)));
+                } else {
+                    input = el('input', {id, 'class': 'form-control', 'data-arg': n, 'data-type': p.type || 'string',
+                                         type: (p.type === 'integer' || p.type === 'number') ? 'number' : 'text',
+                                         placeholder: p.default !== undefined ? String(p.default) : ''});
+                }
+                input.addEventListener('input', schedule);
+                row.appendChild(lab); row.appendChild(input);
+                row.appendChild(el('small', {'class': 'text-muted'}, (p.description || '').slice(0, 120)));
+                box.appendChild(row);
+            });
+        });
+    }
+    function fillPaths() {
+        const paths = (toolDetail || {}).paths || {lists: [], fields: {}};
+        document.querySelectorAll('datalist[data-paths]').forEach(dl => {
+            dl.innerHTML = '';
+            const items = $(fieldId('items')) ? $(fieldId('items')).value.trim() : '';
+            const list = dl.dataset.paths === 'lists' ? ['$'].concat(paths.lists) : (paths.fields[items] || []);
+            list.forEach(p => dl.appendChild(el('option', {value: p})));
+            if (dl.dataset.paths === 'lists' && paths.lists.length === 1 && $(fieldId('items')) && !$(fieldId('items')).value)
+                $(fieldId('items')).value = paths.lists[0];
+        });
+    }
+    function fillKeyFields() {
+        const dl = $('stKeyFields');
+        dl.innerHTML = '';
+        let fields = (kindInfo() || {}).event_fields || [];
+        if (kind === 'poll' && toolDetail) {
+            const items = $(fieldId('items')) ? $(fieldId('items')).value.trim() : '';
+            fields = (toolDetail.paths.fields || {})[items] || [];
+        }
+        fields.forEach(p => dl.appendChild(el('option', {value: p})));
+    }
+    async function loadTopics(cid) {
+        const dlId = fieldId('topic') + '_list', dl = $(dlId);
+        if (!dl) return;
+        dl.innerHTML = '';
+        if (!cid) return;
+        if (!topicsOf[cid]) {
+            const d = await call('GET', '/api/studio/stream/topics?connection=' + encodeURIComponent(cid));
+            topicsOf[cid] = d.success ? d : {topics: [], note: d.error};
+        }
+        (topicsOf[cid].topics || []).forEach(t => dl.appendChild(el('option', {value: t})));
+        if (topicsOf[cid].note) message(topicsOf[cid].note, 'warning');
+    }
+
+    // ── modes and digest ──
+    function renderModes() {
+        const box = $('stModes');
+        OPT.modes.forEach(m => {
+            const id = 'stMode_' + m, row = el('div', {'class': 'form-check'});
+            const cb = el('input', {type: 'checkbox', id, value: m, 'class': 'form-check-input', checked: m !== 'state'});
+            cb.addEventListener('change', () => { fillDefaultModes(); schedule(); });
+            row.appendChild(cb);
+            row.appendChild(el('label', {'for': id, 'class': 'form-check-label'}, m + (OPT.modes_on[m] ? '' : ' (' + _t('off here') + ')')));
+            box.appendChild(row);
+        });
+        fillDefaultModes();
+    }
+    function chosenModes() { return OPT.modes.filter(m => $('stMode_' + m).checked); }
+    function fillDefaultModes() {
+        const sel = $('stDefaultMode'), was = sel.value;
+        sel.innerHTML = '';
+        sel.appendChild(el('option', {value: ''}, _t('automatic (state when keyed, else digest)')));
+        chosenModes().forEach(m => sel.appendChild(el('option', {value: m}, m)));
+        if ([...sel.options].some(o => o.value === was)) sel.value = was;
+    }
+    function addDigestRow(path, aggs) {
+        const row = el('div', {'class': 'st-row'});
+        const n = $('stDigest').children.length;
+        const p = el('input', {'class': 'form-control st-code', placeholder: '$.field', 'aria-label': _t('Field path'), list: 'stKeyFields'});
+        p.value = path || '';
+        const sel = el('select', {'class': 'form-select', multiple: true, size: 3, 'aria-label': _t('Aggregates')});
+        OPT.aggregates.forEach(a => { const o = el('option', {value: a}, a); if ((aggs || []).includes(a)) o.selected = true; sel.appendChild(o); });
+        const rm = el('button', {type: 'button', 'class': 'btn btn-outline-danger btn-sm', 'aria-label': _t('Remove')});
+        rm.appendChild(el('i', {'class': 'bi bi-x', 'aria-hidden': 'true'}));
+        rm.addEventListener('click', () => { row.remove(); schedule(); });
+        [p, sel].forEach(x => x.addEventListener('input', schedule));
+        sel.addEventListener('change', schedule);
+        row.appendChild(p); row.appendChild(sel); row.appendChild(rm);
+        $('stDigest').appendChild(row);
+        return n;
+    }
+
+    // ── the form ──
+    function value(e, type) {
+        const v = e.value.trim();
+        if (v === '') return undefined;
+        if (type === 'integer' || type === 'number') return Number(v);
+        if (type === 'boolean') return v === 'true';
+        return v;
+    }
+    function form() {
+        const k = kindInfo();
+        const settings = {};
+        if (k && !k.form) {
+            try { Object.assign(settings, JSON.parse($(fieldId('_json')).value || '{}')); } catch (e) { settings._invalid = true; }
+        }
+        (k && k.form || []).forEach(f => {
+            const e = $(fieldId(f.name));
+            if (!e) return;
+            if (f.type === 'multichoice') settings[f.name] = [...e.querySelectorAll('input:checked')].map(c => c.value);
+            else if (f.type === 'arguments') {
+                const args = {};
+                e.querySelectorAll('[data-arg]').forEach(a => { const v = value(a, a.dataset.type); if (v !== undefined) args[a.dataset.arg] = v; });
+                settings[f.name] = args;
+            } else settings[f.name] = e.value;
+        });
+        const f = {
+            name: $('stName').value.trim(), description: $('stDescription').value.trim(),
+            folder: typeof studioFolder === 'function' ? studioFolder() : undefined,
+            source: {type: kind, settings},
+            key_arguments: kind === 'poll' ? [...$('stKeyArguments').selectedOptions].map(o => o.value) : [],
+            key_field: $('stKeyField').value.trim(), modes: chosenModes(), default_mode: $('stDefaultMode').value,
+            retention: {max_events: $('stMaxEvents').value, max_age_seconds: $('stMaxAge').value},
+            conflate: {interval_ms: $('stConflate').value},
+            digest: [...$('stDigest').children].map(r => ({path: r.querySelector('input').value,
+                                                            aggregates: [...r.querySelector('select').selectedOptions].map(o => o.value)})),
+        };
+        if ($('stEnableTopic')) f.enable_topic = $('stEnableTopic').checked;
+        if ($('stMaterialized')) f.materialized = $('stMaterialized').checked;
+        return f;
+    }
+    function showErrors(check) {
+        document.querySelectorAll('[data-error]').forEach(e => { e.textContent = ''; });
+        const general = [], warnings = [];
+        (check.errors || []).forEach(e => {
+            const box = e.field && document.querySelector('[data-error="' + e.field + '"]');
+            if (box) box.textContent = (box.textContent ? box.textContent + ' ' : '') + e.message;
+            else general.push(e.message);
+        });
+        (check.warnings || []).forEach(w => warnings.push(w.message));
+        $('stGeneral').textContent = general.join('\n');
+        $('stGeneral').classList.toggle('st-hidden', !general.length);
+        $('stWarnings').textContent = warnings.join('\n');
+        $('stWarnings').classList.toggle('st-hidden', !warnings.length);
+    }
+    async function build() {
+        if (!kind) return;
+        const d = await call('POST', '/admin/studio/stream/build', {form: form()});
+        if (!d.success) { message(d.error, 'danger'); return; }
+        last = d;
+        $('stPreview').textContent = JSON.stringify(d.config, null, 2);
+        showErrors(d.check);
+        const dec = (d.policy || {}).deploy;
+        $('stPolicy').textContent = dec ? dec.effect + (dec.rule ? ' (' + dec.rule + ')' : '') : '-';
+        $('stApprove').checked = false;
+        $('stDeploy').disabled = true;
+        message(d.check.valid ? _t('The config is valid. Review it, tick the box and deploy.') : '', d.check.valid ? 'success' : 'info');
+    }
+    function schedule() { clearTimeout(timer); timer = setTimeout(build, 350); fillKeyFields(); }
+
+    $('stApprove').addEventListener('change', () => { $('stDeploy').disabled = !($('stApprove').checked && last && last.check.valid); });
+    $('stCheck').addEventListener('click', build);
+    $('stAddDigest').addEventListener('click', () => { addDigestRow('', []); });
+    ['stName', 'stDescription', 'stKeyField', 'stMaxEvents', 'stMaxAge', 'stConflate', 'stDefaultMode', 'stKeyArguments']
+        .forEach(id => { $(id).addEventListener('input', schedule); $(id).addEventListener('change', schedule); });
+    ['stEnableTopic', 'stMaterialized'].forEach(id => { if ($(id)) $(id).addEventListener('change', schedule); });
+    const folder = $('studioToolFolder');
+    if (folder) folder.addEventListener('input', schedule);
+    document.addEventListener('input', e => { if (e.target && e.target.id === fieldId('items')) { fillPaths(); fillKeyFields(); } });
+    $('stDeploy').addEventListener('click', async () => {
+        if (!last) return;
+        $('stDeploy').disabled = true;
+        const d = await call('POST', '/admin/studio/stream/deploy', {form: form(), hash: last.hash, approve: $('stApprove').checked});
+        if (d.success) { message(d.message + ' (' + d.file + ')', 'success'); last = null; $('stApprove').checked = false; }
+        else {
+            message(d.error + (d.approval_id ? ' [' + d.approval_id + ']' : ''), d.approval_id ? 'warning' : 'danger');
+            if (d.check) showErrors(d.check);
+        }
+    });
+
+    renderKinds();
+    renderModes();
+})();
+</script>
+{% endblock %}

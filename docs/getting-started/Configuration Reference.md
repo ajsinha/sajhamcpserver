@@ -1070,6 +1070,7 @@ configuration ceiling). Streams need `state.backend` `memory` (one worker) or `r
 | `streams.hints.min_interval_ms` | `1000` | min (raise at runtime) | At most one hint per topic in this interval. |
 | `streams.topics.default_enabled` | `false` | live | A topic without a record serves; off (the default): an administrator enables each topic on the Topics page. |
 | `streams.topics.allow_materialize` | `true` | switch (off at runtime) | Topics may be materialized (sources running with no reader). |
+| `streams.studio.enabled` | `true` | switch (off at runtime) | MCP Studio's Stream creator (`/studio/stream`), while `streams.enabled` is true; off, it is hidden and its routes answer 404. |
 | `streams.limits.max_topics` | `200` | max (lower at runtime) | Live topics at once. |
 | `streams.limits.max_subscriptions` | `1000` | max (lower at runtime) | Open subscriptions on the server. |
 | `streams.limits.max_subscriptions_per_user` | `20` | max (lower at runtime) | Open subscriptions per user. |

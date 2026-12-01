@@ -58,6 +58,7 @@ SPEC: Dict[str, Tuple[type, Any, str]] = {
     'hints.min_interval_ms': (int, 1000, 'min'),
     'topics.default_enabled': (bool, False, 'plain'),
     'topics.allow_materialize': (bool, True, 'switch'),
+    'studio.enabled': (bool, True, 'switch'),
     'limits.max_topics': (int, 200, 'max'),
     'limits.max_subscriptions': (int, 1000, 'max'),
     'limits.max_subscriptions_per_user': (int, 20, 'max'),

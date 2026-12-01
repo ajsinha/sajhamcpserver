@@ -60,6 +60,21 @@ def _remote(tool) -> bool:
 
 class PollSource(StreamSource):
     kind = 'poll'
+    SUMMARY = 'An existing tool of this server, called on an interval; new items in its result become events.'
+    FORM = [
+        {'name': 'tool', 'label': 'Tool to poll', 'type': 'tool', 'required': True,
+         'help': "One of this server's own tools you may call (not a proxied server's)."},
+        {'name': 'arguments', 'label': 'Fixed arguments', 'type': 'arguments', 'of': 'tool',
+         'help': 'Sent on every call; arguments callers may set per stream are chosen under Key arguments.'},
+        {'name': 'interval_seconds', 'label': 'Interval (seconds)', 'type': 'integer', 'default': 60,
+         'min_setting': 'sources.poll.min_interval_seconds',
+         'help': 'Never polled more often than streams.sources.poll.min_interval_seconds.'},
+        {'name': 'items', 'label': 'Where the list is', 'type': 'path', 'of': 'tool', 'paths': 'lists',
+         'help': '$ when the result is the list.'},
+        {'name': 'id', 'label': "An item's id", 'type': 'path', 'of': 'tool', 'paths': 'fields',
+         'help': 'Default: a hash of the item.'},
+        {'name': 'time', 'label': "An item's time", 'type': 'path', 'of': 'tool', 'paths': 'fields'},
+    ]
 
     @classmethod
     def validate(cls, settings: Dict[str, Any]) -> List[str]:

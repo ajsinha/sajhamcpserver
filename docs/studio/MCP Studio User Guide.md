@@ -1,6 +1,6 @@
 # MCP Studio User Guide
 
-MCP Studio is SAJHA's visual tool designer. Each creator turns a source you already have (a Python function, a REST endpoint, a SQL query, a script, a PowerBI report or dataset, an IBM LiveLink or SharePoint repository, an OLAP dataset) into an MCP tool: a JSON tool config plus, for most creators, a generated Python implementation that the tools registry loads like any built-in tool. The LLM tool creator writes a tool whose work a language model does, and the planner editor (administrators) edits the planner files those tools run.
+MCP Studio is SAJHA's visual tool designer. Each creator turns a source you already have (a Python function, a REST endpoint, a SQL query, a script, a PowerBI report or dataset, an IBM LiveLink or SharePoint repository, an OLAP dataset) into an MCP tool: a JSON tool config plus, for most creators, a generated Python implementation that the tools registry loads like any built-in tool. The Stream creator writes a streaming tool (a realtime feed) over a polled tool, a Kafka topic, SAJHA's own events or a proxied resource. The LLM tool creator writes a tool whose work a language model does, and the planner editor (administrators) edits the planner files those tools run.
 
 This guide covers what every creator has in common. The per-creator guides listed in [Creator guides](#creator-guides) cover only their own forms and options.
 
@@ -24,14 +24,15 @@ All Studio pages are server-rendered under `/studio` (see `sajha/routes/studio_r
 | SharePoint | `/studio/sharepoint` | SharePoint Tool Creator |
 | OLAP dataset | `/studio/olap` | OLAP Dataset Creator |
 | LLM tool | `/studio/llm` | LLM Tool Creator: a tool whose work a language model does ([its guide](MCP%20Studio%20LLM%20Tool%20Creator%20Guide.md)); `?edit=<tool>` opens an existing one |
+| Streaming tool | `/studio/stream` | Stream creator: a realtime feed as a streaming tool, with no code ([its guide](MCP%20Studio%20Stream%20Tool%20Creator%20Guide.md)); only while streams are on |
 | Import JSON | `/studio/json` | A tool config pasted or uploaded as JSON; administrators only ([Import JSON](#import-json)) |
 | Planner editor | `/studio/planners` | Planner files: findings, graph, dry run, new versions; administrators only ([Planner Reference](../architecture/Planner%20Reference.md#141-the-planner-editor)) |
 | Examples | `/studio/examples` | `@sajhamcptool` decorator reference and starter code for the Python creator |
 
 How to get there in the UI:
 
-- **Top navigation → MCP Studio** (shown to everyone who may use Studio; see [Permissions](#permissions)). It lists Studio home and the creators the caller's permissions open: Describe a tool, the Python, REST, Import an API, DB query and script creators, the PowerBI, PowerBI DAX, LiveLink, SharePoint and OLAP creators, the LLM tool creator and (administrators) the planner editor, and the Composite builder.
-- **Studio sub-navigation**: a row of chips at the top of each Studio page (Home, Describe, Python, REST, Import an API, DB Query, Script, PowerBI, DAX, LiveLink, SharePoint, OLAP, LLM tool, Import JSON, Planners, Composite), again only those the caller may use.
+- **Top navigation → MCP Studio** (shown to everyone who may use Studio; see [Permissions](#permissions)). It lists Studio home and the creators the caller's permissions open: Describe a tool, the Python, REST, Import an API, DB query and script creators, the PowerBI, PowerBI DAX, LiveLink, SharePoint and OLAP creators, the Stream creator (while streams are on), the LLM tool creator and (administrators) the planner editor, and the Composite builder.
+- **Studio sub-navigation**: a row of chips at the top of each Studio page (Home, Describe, Python, REST, Import an API, DB Query, Script, PowerBI, DAX, LiveLink, SharePoint, OLAP, Stream, LLM tool, Import JSON, Planners, Composite), again only those the caller may use.
 - **Studio home cards**: one card per creator. Import JSON has no card and is not in the top navigation menu; use its sub-navigation chip or the direct URL.
 - The **Dashboard** quick actions also link to `/studio`.
 
@@ -62,6 +63,7 @@ The page buttons post JSON to endpoints under `/admin/studio/` (the `/admin` pre
 | REST, DB query, Script, PowerBI, PowerBI DAX, LiveLink, SharePoint | `<creator>/preview`, `<creator>/deploy` (`rest`, `dbquery`, `script`, `powerbi`, `powerbidax`, `livelink`, `sharepoint`) |
 | OLAP dataset | `olap/deploy`, `olap/delete` (body `{"name": ...}`) |
 | LLM tool | `llm/build`, `llm/check`, `llm/match`, `llm/test`, `llm/deploy` (reads under `/api/studio/llm/`) |
+| Streaming tool | `stream/build`, `stream/deploy` (reads under `/api/studio/stream/`) |
 | Describe a tool | `describe/propose`, `describe/revise`, `describe/test`, `describe/deploy` |
 | Import an API | `api-import/parse`, `api-import/test`, `api-import/deploy`, `api-import/delete` |
 | Import JSON | `json/preview`, `json/deploy` |
@@ -95,6 +97,7 @@ The generator classes in `sajha.studio` (`ToolCodeGenerator`, `RESTToolGenerator
 | Import JSON | `config/tools/[<folder>/]<name>.json`, the config as given less its `folder` key | none (the config names its own `implementation`) | none |
 | OLAP dataset | none | none | dataset definitions under `config/olap/` |
 | LLM tool | `config/tools/[<folder>/]<name>.json` | none (every LLM tool uses `sajha.ai.llm_tools.LLMTool`) | none |
+| Streaming tool | `config/tools/[<folder>/]<name>.json` | none (every streaming tool uses `sajha.streams.tool.StreamingTool`) | the topic record in `<streams.records_dir>/topics.json` when an administrator enables or materializes the topic on deploy |
 | Planner editor | none | none | `config/planners/<name>.yaml`, the replaced version kept as `<name>@<version>.yaml` |
 
 `[<folder>/]` is the **Folder** field at the top of each creator page: the tool folder the new tool's config is filed in (empty: the root of `config/tools`; the LLM tool creator's default is `llm`, API Import's the import's prefix, Describe a tool's the proposed category when that is a valid folder name). The folder files a tool; it does not change its name, and an edit keeps a tool where it is. A name may exist in one place only, so a creator refuses a name that exists in the root or any folder. When the chosen folder has a domain description (its `domain.txt`), the field shows it, because SAJHA adds that text after the tool's own description when it serves the tool. The rules are in [Architecture](../architecture/Architecture.md#tool-config-files-and-folders).
@@ -200,14 +203,14 @@ Studio access is per creator (`sajha/auth/__init__.py`: `require_creator`, `can_
 | Permission | Opens |
 |---|---|
 | `studio:*` (resource name `*`) | every creator below. The seeded `developer` role has it, and it is what the single `studio` permission always meant, so existing roles keep their access. |
-| `studio:python`, `studio:rest`, `studio:api_import`, `studio:dbquery`, `studio:script`, `studio:powerbi`, `studio:powerbidax`, `studio:livelink`, `studio:sharepoint`, `studio:olap`, `studio:composite`, `studio:describe`, `studio:llm` | that creator's page, its `/admin/studio/<creator>/…` actions and its `/api/studio/<creator>/…` reads. The seeded `llm_author` role has `studio:llm` only. |
+| `studio:python`, `studio:rest`, `studio:api_import`, `studio:dbquery`, `studio:script`, `studio:powerbi`, `studio:powerbidax`, `studio:livelink`, `studio:sharepoint`, `studio:olap`, `studio:composite`, `studio:describe`, `studio:llm`, `studio:stream` | that creator's page, its `/admin/studio/<creator>/…` actions and its `/api/studio/<creator>/…` reads. The seeded `llm_author` role has `studio:llm` only. The Stream creator exists only while `streams.enabled` is true and `streams.studio.enabled` allows it (else its routes answer 404 for everyone). |
 | none (administrators only) | the planner editor (`/studio/planners`): a planner decides how much every tool that uses it may spend ([LLM Tools](../architecture/LLM%20Tools.md) §9.10); Import JSON (`/studio/json`, `require_creator('json')`): a config names the Python class that runs it. |
 
 Permissions are data (rows in `permissions`, actions `*` or `use`): give a role more by adding rows, no migration. Studio home, the Examples page and `delete` need any Studio permission. Describe a tool needs `studio:describe` to propose and test, and its deploy also needs the permission of the kind deployed (`studio:python`, `studio:rest`, `studio:dbquery`, `studio:composite`, `studio:llm`; an OpenAPI proposal goes to Import an API, `studio:api_import`). Anyone without the permission, `user` and `viewer` included, gets *Access Forbidden* (403); API keys never have Studio access. The **MCP Studio** menu, the Studio sub-navigation and the Dashboard links show only what the caller may use.
 
 **Ownership.** Every Studio deploy records its creator (`metadata.created_by` in the tool config; `created_by` on a composite; `created_by` in an API import record; on an OLAP dataset `created_by_user`). A non-admin may change or delete only what records them; an administrator may change or delete anything Studio made. A tool that records no creator (shipped tools, tools made before creators were recorded) is the administrators'. The rules for everyone:
 
-- **Developers can deploy and delete Studio tools**, including Describe a tool proposals: the deploy gate is the same for everyone (reviewed hash, explicit approval, passing tests or `accept_failures`, and the policy engine's `studio.deploy` decision, so a policy can deny developers or `require_approval` for them). A developer sees and deploys only their own Describe drafts; an administrator sees all of them.
+- **Developers can deploy and delete Studio tools**, including Describe a tool proposals and streaming tools (the Stream creator uses the same gate without the tests): the deploy gate is the same for everyone (reviewed hash, explicit approval, passing tests or `accept_failures`, and the policy engine's `studio.deploy` decision, so a policy can deny developers or `require_approval` for them). A developer sees and deploys only their own Describe drafts; an administrator sees all of them.
 - **Admin only:** the planner editor; Import JSON; deploying a Python code or script tool while `sandbox.enforce_for_generated_tools` is `false` (that code would run inside the server, so a developer gets 403); changing the sandbox policy and its `sandbox.max` limits (configuration); and deleting tools Studio did not create (refused for everyone; use Admin > Tools). Federation, data connectors, policies, approvals, audit, users and API keys stay admin only.
 - Deploying writes to `config/tools/` (and its tool folders), `sajha/tools/impl/` and, for scripts, `config/scripts/`. The server process needs write access to those paths, and to the configured storage backend.
 
@@ -233,6 +236,7 @@ Generated tools are ordinary tools once registered. Who can see and run them is 
 | SharePoint | `/studio/sharepoint` | [SharePoint Tool Creator Guide](MCP%20Studio%20SharePoint%20Tool%20Creator%20Guide.md) |
 | OLAP dataset | `/studio/olap` | [OLAP Tool Creator Guide](MCP%20Studio%20OLAP%20Tool%20Creator%20Guide.md) |
 | LLM tool | `/studio/llm` | [LLM Tool Creator Guide](MCP%20Studio%20LLM%20Tool%20Creator%20Guide.md) |
+| Streaming tool | `/studio/stream` | [Stream Tool Creator Guide](MCP%20Studio%20Stream%20Tool%20Creator%20Guide.md) |
 | Planner editor (administrators) | `/studio/planners` | [Planner Reference](../architecture/Planner%20Reference.md#141-the-planner-editor) |
 
 ---

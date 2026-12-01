@@ -203,6 +203,8 @@ def _studio_files(tool_name: str, config: Dict[str, Any]) -> Optional[List[Path]
             return files  # API Import: config only, shared executor
         if impl == 'sajha.ai.llm_tools.LLMTool' and (config.get('metadata') or {}).get('studio_creator') == 'llm':
             return files  # LLM tool creator / Describe a tool: config only, shared implementation
+        if impl == 'sajha.streams.tool.StreamingTool' and (config.get('metadata') or {}).get('studio_creator') == 'stream':
+            return files  # Stream creator: config only, shared implementation
     if (config.get('metadata') or {}).get('studio_creator') == 'json':
         return files      # Import JSON: config only
     return None
@@ -1250,3 +1252,7 @@ from sajha.routes.studio_llm_routes import router as _llm_router  # noqa: E402
 from sajha.routes.planner_editor_routes import router as _planner_router  # noqa: E402
 router.include_router(_llm_router)
 router.include_router(_planner_router)
+
+# The Stream creator (sajha/routes/studio_stream_routes.py) is served through this router too.
+from sajha.routes.studio_stream_routes import router as _stream_router  # noqa: E402
+router.include_router(_stream_router)

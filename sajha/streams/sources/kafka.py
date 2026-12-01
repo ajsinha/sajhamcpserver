@@ -5,9 +5,11 @@ Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.co
 Settings (``stream.source``, written by the connection's generated ``<id>__stream`` tool)::
 
     {"type": "kafka", "connection": "<connection id>", "topic_argument": "topic"}
+    {"type": "kafka", "connection": "<connection id>", "topic": "<broker topic>"}   # one fixed topic
 
-The broker topic is the subscription's ``topic`` argument, checked against the connection's
-allowlist. The source never changes the broker: it assigns partitions by hand (no consumer-group
+The broker topic is the fixed ``topic`` when given (a tool over one topic, as Studio's Stream
+creator writes), else the subscription's ``topic`` argument; either is checked against the
+connection's allowlist. The source never changes the broker: it assigns partitions by hand (no consumer-group
 membership), uses a throwaway group id, never commits, and keeps its offsets in the stream's
 stored position so the next lease holder resumes where it stopped.
 
@@ -39,10 +41,21 @@ POLL_SECONDS = 0.8
 
 class KafkaSource(StreamSource):
     kind = 'kafka'
+    SUMMARY = 'One topic of a Kafka connection in Data Connectors (read-only: nothing is committed).'
+    FORM = [
+        {'name': 'connection', 'label': 'Connection', 'type': 'connection', 'connector_kind': 'kafka',
+         'required': True},
+        {'name': 'topic', 'label': 'Broker topic', 'type': 'broker_topic', 'of': 'connection', 'required': True,
+         'help': "From the connection's topic allowlist."},
+    ]
+    EVENT_FIELDS = ['$.key', '$.partition', '$.offset', '$.timestamp']
 
     @classmethod
     def validate(cls, settings: Dict[str, Any]) -> List[str]:
-        return [] if settings.get('connection') else ['stream.source.connection (a kafka connection id) is required']
+        out = [] if settings.get('connection') else ['stream.source.connection (a kafka connection id) is required']
+        if 'topic' in settings and not (isinstance(settings['topic'], str) and settings['topic'].strip()):
+            out.append('stream.source.topic must name one broker topic')
+        return out
 
     # -- the connection and topic --------------------------------------------
 
@@ -58,6 +71,9 @@ class KafkaSource(StreamSource):
         return conn
 
     def broker_topic(self) -> str:
+        fixed = self.settings.get('topic')
+        if isinstance(fixed, str) and fixed.strip():
+            return fixed.strip()              # a tool over one topic (Studio's Stream creator writes these)
         t = (self.topic.args or {}).get(self.settings.get('topic_argument') or 'topic')
         if not isinstance(t, str) or not t:
             raise SourceError('no broker topic given (the "topic" argument)')

@@ -18,6 +18,7 @@
             {% if ALL or 'livelink' in SC %}<a href="{{ url_for('studio_livelink') }}" class="filter-chip {% if 'livelink' in request.path %}active{% endif %}"><i class="bi bi-folder2-open me-1"></i>LiveLink</a>{% endif %}
             {% if ALL or 'sharepoint' in SC %}<a href="{{ url_for('studio_sharepoint') }}" class="filter-chip {% if 'sharepoint' in request.path %}active{% endif %}"><i class="bi bi-microsoft me-1"></i>SharePoint</a>{% endif %}
             {% if ALL or 'olap' in SC %}<a href="{{ url_for('studio_olap') }}" class="filter-chip {% if 'olap' in request.path %}active{% endif %}"><i class="bi bi-graph-up-arrow me-1"></i>OLAP</a>{% endif %}
+            {% if 'stream' in SC %}<a href="{{ url_for('studio_stream') }}" class="filter-chip {% if request.path == '/studio/stream' %}active{% endif %}"><i class="bi bi-broadcast me-1"></i>{{ _('Stream') }}</a>{% endif %}
             {% if ALL or 'llm' in SC %}<a href="{{ url_for('studio_llm') }}" class="filter-chip {% if request.path == '/studio/llm' %}active{% endif %}"><i class="bi bi-chat-square-text me-1"></i>{{ _('LLM tool') }}</a>{% endif %}
             {% if ALL %}<a href="{{ url_for('studio_json') }}" class="filter-chip {% if request.path == '/studio/json' %}active{% endif %}"><i class="bi bi-filetype-json me-1"></i>{{ _('Import JSON') }}</a>{% endif %}
             {% if ALL %}<a href="{{ url_for('studio_planners') }}" class="filter-chip {% if 'planners' in request.path %}active{% endif %}"><i class="bi bi-signpost-split me-1"></i>{{ _('Planners') }}</a>{% endif %}

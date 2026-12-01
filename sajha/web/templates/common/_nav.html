@@ -67,7 +67,8 @@
   + ([(url_for('studio_powerbidax'), 'braces', _('PowerBI DAX query'), _('A DAX query against a dataset'))] if is_admin or 'powerbidax' in SC else [])
   + ([(url_for('studio_livelink'), 'folder2-open', _('IBM LiveLink'), _('Search and fetch documents'))] if is_admin or 'livelink' in SC else [])
   + ([(url_for('studio_sharepoint'), 'microsoft', _('SharePoint'), _('Documents, lists or search on a SharePoint site'))] if is_admin or 'sharepoint' in SC else [])
-  + ([(url_for('studio_olap'), 'graph-up-arrow', _('OLAP dataset'), _('Slice a cube as a tool'))] if is_admin or 'olap' in SC else []) %}
+  + ([(url_for('studio_olap'), 'graph-up-arrow', _('OLAP dataset'), _('Slice a cube as a tool'))] if is_admin or 'olap' in SC else [])
+  + ([(url_for('studio_stream'), 'broadcast', _('Streaming tool'), _('A realtime feed as a tool: a polled tool, a Kafka topic or SAJHA events'))] if 'stream' in SC else []) %}
 {% set ai_items = ([(url_for('studio_llm'), 'chat-square-text', _('LLM tool'), _('A tool whose work a language model does: mode, model, tools, limits'))] if is_admin or 'llm' in SC else [])
   + ([(url_for('studio_planners'), 'signpost-split', _('Planner editor'), _('Planner files: check, graph, dry run, versions (admins)'))] if is_admin else []) %}
 {% set compose_items = ([(url_for('composite_builder'), 'boxes', _('Composite builder'), _('Chain tools into one'))] if is_admin or 'composite' in SC else [])

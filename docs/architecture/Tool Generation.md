@@ -204,6 +204,11 @@ composite is managed in the Composite builder.
 The page also shows, before any deploy, what the policy engine would decide for the
 deploy and for calls to the new tool.
 
+The Stream creator deploys a streaming tool through this same gate without the tests step: a
+review bound to the hash of the generated config, explicit approval, no errors from the loader's
+and lint's own checks, and the policy engine's `studio.deploy` with `{"tool": <name>, "kind":
+"stream"}` ([its guide](../studio/MCP%20Studio%20Stream%20Tool%20Creator%20Guide.md)).
+
 The plugin catalog installs a signed plugin through this same gate: a review bound to the
 package hash, explicit approval of that hash, and the policy engine's `studio.deploy` with
 `{"tool": "plugin:<name>", "kind": "plugin"}` ([Security Model](../security/Security%20Model.md#plugins)).

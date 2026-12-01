@@ -546,7 +546,7 @@ STUDIO_PERMISSION = 'studio'
 
 #: Every Studio creator a permission can name (Roadmap X2; docs/security/Security Model.md §4).
 STUDIO_CREATORS = ('python', 'rest', 'api_import', 'dbquery', 'script', 'powerbi', 'powerbidax', 'livelink',
-                   'sharepoint', 'olap', 'composite', 'describe', 'llm', 'planner', 'json')
+                   'sharepoint', 'olap', 'composite', 'describe', 'llm', 'planner', 'json', 'stream')
 
 #: Creators no permission opens: administrators only (LLM Tools §9.10, decision 6). ``json`` (Import
 #: JSON) saves a config as given, and a config names the Python class that runs the tool.
@@ -575,11 +575,29 @@ def _studio_grants(auth: AuthContext) -> list:
     return grants
 
 
+def creator_off(creator: str) -> Optional[str]:
+    """Why a creator is switched off on this server (None: it is on). Only the Stream creator has a
+    switch: it exists while streams are on (``streams.enabled``) and ``streams.studio.enabled`` allows it."""
+    if creator != 'stream':
+        return None
+    try:
+        from sajha.streams import settings as stream_settings
+        if not stream_settings.enabled():
+            return 'streams.enabled is false'
+        if not stream_settings.get('studio.enabled'):
+            return 'streams.studio.enabled is off'
+    except Exception as e:
+        return f'the streams settings could not be read: {e}'
+    return None
+
+
 def can_use_creator(auth: Optional[AuthContext], creator: str) -> bool:
     """May this caller use one Studio creator? An admin may use all; a non-admin needs ``studio:<creator>``
-    or ``studio:*`` (planner: admins only)."""
+    or ``studio:*`` (planner: admins only). A creator switched off (:func:`creator_off`) is no one's."""
     import fnmatch
     if auth is None or not auth.authenticated:
+        return False
+    if creator_off(creator):
         return False
     if auth.is_admin:
         return True
@@ -635,6 +653,10 @@ def require_creator(creator: str):
         raise ValueError(f'unknown Studio creator {creator!r}')
 
     def dependency(auth: AuthContext = Depends(require_auth)) -> AuthContext:
+        off = creator_off(creator)
+        if off:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                detail=f'the {creator} creator is off on this server ({off})')
         if not can_use_creator(auth, creator):
             detail = (f'the {"planner editor" if creator == "planner" else "JSON import"} is for administrators only'
                       if creator in ADMIN_ONLY_CREATORS else

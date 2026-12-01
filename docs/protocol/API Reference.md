@@ -637,6 +637,21 @@ carries either `form` (the page's fields) or `config` (a whole tool config); ans
 | POST | `/admin/studio/llm/test` | studio:llm | `{form \| config, arguments, run_all?}` → `{run: {ok, result, stopped_by, steps, planner, planner_path, models, model, duration_ms, usage}}`: one run on `ai.planners.dry_run_model`; only read-only tools run unless `run_all` (then those the caller may execute). Nothing remembered or audited. |
 | POST | `/admin/studio/llm/deploy` | studio:llm | `{form \| config, edit?, folder?}`: write `config/tools/<folder>/<name>.json` (`folder` default `llm`; an edit stays in its file) and load it; `edit: true` replaces a tool the caller created (admins: any), keeping its creator. |
 
+Stream creator (`studio_stream_routes.py`, served through `studio_routes.py`'s router; guide
+[MCP Studio Stream Tool Creator Guide](../studio/MCP%20Studio%20Stream%20Tool%20Creator%20Guide.md)). Every
+route answers 404 while `streams.enabled` is false or `streams.studio.enabled` is off. Refusals are
+`{"success": false, "error"}` with 400 (bad input, errors, no approval), 403 (not the creator, or the
+policy engine denies), 404, 409 (the config changed since it was reviewed, with the new `hash`; or a
+second approval is pending, with `approval_id`) or 500 (written but did not load, so removed).
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| GET | `/api/studio/stream/options` | studio:stream | Source kinds from the source registry (each with its `form`, or null, `event_fields`, whether it is switched on), tools the caller may poll, kafka connections, approved proxied resources, modes, aggregates, retention ceilings, topic switches, the streams gate state. |
+| GET | `/api/studio/stream/tools/{name}` | studio:stream | A tool to poll: its input schema and the list paths and item fields of its output schema. |
+| GET | `/api/studio/stream/topics?connection=<id>` | studio:stream | The topics of a kafka connection its allowlist lets through, from the broker, or the names the allowlist spells out when the broker does not answer. |
+| POST | `/admin/studio/stream/build` | studio:stream | `{form}` → `{config, check, hash, policy}`: the generated config, its check (`errors` and `warnings` as `{field, message}`, `lint`, `held`, `valid`), the hash a deploy must name and the policy preview. Writes nothing. |
+| POST | `/admin/studio/stream/deploy` | studio:stream | `{form, hash, approve: true}`: rebuild and check, then the policy engine's `studio.deploy` (`kind: stream`); write `config/tools/[<folder>/]<name>.json` and load it; an administrator's `enable_topic` / `materialized` also save the topic record. |
+
 Planner editor (`planner_editor_routes.py`, served through `studio_routes.py`'s router;
 administrators only; [Planner Reference](../architecture/Planner%20Reference.md#141-the-planner-editor)).
 The dry run is `POST /api/ai/planners/dry-run` (section 4.7).
@@ -665,7 +680,7 @@ These render templates; they are not JSON APIs. Unauthenticated requests to `use
 | none / optional | `/`, `/login`, `/help`, `/help/c/{cid}`, `/help/guides`, `/help/guides/{name}`, `/glossary`, `/help/tools`, `/about`, `/comparison`, `/oauth/authorize`; and the 301 redirects `/help/ai`, `/help/enterprise`, `/help/tutorials`, `/help/glossary`, `/help/storage`, `/docs`, `/docs/view/{doc_path}` |
 | user | `/dashboard`, `/account/password`, `/account/apikeys`, `/tools` (`?domain=<name>` preselects a tool domain; `unfiled` for the root), `/tools/domains` (one card per tool domain with the caller's visible tool count), `/tools/{tool_name}/execute`, `/tools/{tool_name}/schema`, `/prompts`, `/prompts/{prompt_name}`, `/prompts/{prompt_name}/test`, `/prompts/category/{category}`, `/prompts/tag/{tag}`, `/reports` (Usage), `/reports/library` (the reports you may run), `/reports/library/{name}` (one report: parameters, runs, files), `/composite/builder`, `/ai/settings`, `/ask`, `/conversations`, `/playground`, `/monitoring/usage`, `/net/instances`, `/net/instances/this`, `/net/instances/{net}/{instance}`, `/net/access` |
 | admin | `/admin/users`, `/admin/users/create`, `/admin/tools`, `/admin/system-monitor`, `/admin/prompts`, `/admin/async-tasks`, `/admin/apikeys`, `/admin/apikeys/create`, `/admin/apikeys/{key_id}/view`, `/admin/federation`, `/admin/sajhanet`, `/admin/sajhanet/overview`, `/admin/sajhanet/tools`, `/admin/sajhanet/reviews`, `/admin/sajhanet/users`, `/admin/sajhanet/blocks`, `/admin/sajhanet/keys`, `/admin/sajhanet/snapshots`, `/admin/sajhanet/activity`, `/admin/sajhanet/certificates`, `/admin/sajhanet/settings`, `/admin/sajhanet/sponsored`, `/admin/sajhanet/changes`, `/admin/connectors`, `/admin/streams`, `/admin/streams/topics`, `/admin/streams/subscriptions`, `/admin/streams/watches`, `/admin/streams/settings`, `/prompts/create`, `/tools/{tool_name}/config`, `/monitoring/tools`, `/monitoring/users` |
-| studio | `/studio`, `/studio/rest`, `/studio/dbquery`, `/studio/script`, `/studio/livelink`, `/studio/olap`, `/studio/powerbi`, `/studio/powerbidax`, `/studio/sharepoint`, `/studio/examples`, `/studio/api-import`, `/studio/describe`, `/studio/llm` (each needs its creator's permission) |
+| studio | `/studio`, `/studio/rest`, `/studio/dbquery`, `/studio/script`, `/studio/livelink`, `/studio/olap`, `/studio/powerbi`, `/studio/powerbidax`, `/studio/sharepoint`, `/studio/examples`, `/studio/api-import`, `/studio/describe`, `/studio/llm`, `/studio/stream` (each needs its creator's permission; `/studio/stream` only while streams are on) |
 | admin (Studio) | `/studio/planners`, `/studio/json` |
 
 ### 4.15 Python Playground (`playground_routes.py`)

@@ -78,8 +78,17 @@ def validate_block(name: str, config: Dict[str, Any]) -> List[str]:
     modes = block.get('modes')
     if modes is not None and (not isinstance(modes, list) or any(m not in ('state', 'digest', 'events') for m in modes)):
         out.append('stream.modes must be a list of state, digest, events')
+    elif isinstance(modes, list) and not modes:
+        out.append('stream.modes is empty: offer at least one of state, digest, events')
     if 'state' in (modes or []) and not block.get('key_field'):
         out.append('stream.modes includes state, which needs stream.key_field')
+    dm = block.get('default_mode')
+    if dm is not None:
+        offered = modes if isinstance(modes, list) else ['digest', 'events']
+        if dm not in ('state', 'digest', 'events') or dm not in offered:
+            out.append(f'stream.default_mode must be one of the stream\'s modes ({", ".join(map(str, offered))})')
+        elif dm == 'state' and not block.get('key_field'):
+            out.append('stream.default_mode is state, which needs stream.key_field')
     return out
 
 

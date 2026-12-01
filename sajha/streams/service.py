@@ -224,6 +224,8 @@ class StreamService:
 
     def default_mode(self, block: Dict[str, Any]) -> str:
         allowed = self.modes_for(block)
+        if block.get('default_mode') in allowed:       # the tool's own choice, when it is offered now
+            return block['default_mode']
         for m in (('state', 'digest', 'events') if block.get('key_field') else ('digest', 'events')):
             if m in allowed:
                 return m

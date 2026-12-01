@@ -39,6 +39,14 @@ def _manager():
 
 class FederatedSource(StreamSource):
     kind = 'federated'
+    SUMMARY = "An approved resource of a proxied MCP server, re-read on each update it announces."
+    FORM = [
+        {'name': 'uri', 'label': 'Proxied resource', 'type': 'resource', 'required': True,
+         'help': 'An approved resource (sajha-federation://<upstream>/<uri>).'},
+        {'name': 'interval_seconds', 'label': 'Also read every (seconds)', 'type': 'integer', 'default': 300,
+         'help': 'For upstreams that send no updates.'},
+    ]
+    EVENT_FIELDS = ['$.uri']
 
     @classmethod
     def validate(cls, settings: Dict[str, Any]) -> List[str]:

@@ -26,6 +26,13 @@ OWN_URIS = 'sajha://streams/'
 
 class InternalSource(StreamSource):
     kind = 'internal'
+    SUMMARY = "SAJHA's own events: tool and prompt catalog changes, resource updates and task changes."
+    FORM = [
+        {'name': 'kinds', 'label': 'Event kinds', 'type': 'multichoice', 'choices': list(KINDS),
+         'help': 'None ticked: every kind.'},
+        {'name': 'uri_prefix', 'label': 'URI prefix', 'type': 'text', 'help': 'Only events whose URI starts so.'},
+    ]
+    EVENT_FIELDS = ['$.kind', '$.uri']
 
     @classmethod
     def validate(cls, settings: Dict[str, Any]) -> List[str]:

@@ -270,6 +270,7 @@ CATALOG: List[dict] = [
             ('Enterprise sources', ['Power BI reports', 'Power BI DAX queries', 'IBM LiveLink',
                                     'SharePoint', 'OLAP datasets']),
             ('Language models', ['LLM tool creator']),
+            ('Streams', ['Streaming tool creator']),
         ],
         'topics': [
             _g('MCP Studio User Guide', 'MCP Studio User Guide.md', 'bi-magic',
@@ -300,6 +301,9 @@ CATALOG: List[dict] = [
             _g('LLM tool creator', 'MCP Studio LLM Tool Creator Guide.md', 'bi-chat-square-text',
                'A tool a language model runs: mode, model, allowed tools, limits and memory in a form; '
                'tried on the mock model, deployed or edited as a config file.'),
+            _g('Streaming tool creator', 'MCP Studio Stream Tool Creator Guide.md', 'bi-broadcast',
+               'A realtime feed as a tool with no code: a polled tool, a Kafka topic, SAJHA events or a proxied '
+               'resource; checked by the loader\'s rules and deployed through the review gate.'),
         ],
     },
     {

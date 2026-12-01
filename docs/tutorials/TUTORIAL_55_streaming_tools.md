@@ -21,6 +21,7 @@ on.
 - How a Kafka connection becomes `orders__list_topics`, `orders__describe_topic` and `orders__stream`
 - How masking, the state view and a gap look in a result
 - How a watch starts a workflow, and how to switch every part off
+- How to make a tool over one topic in MCP Studio, with no code
 
 ## Prerequisites
 
@@ -230,12 +231,39 @@ your subscription and give a reason; your next read says
   `stream.watch.create` and `stream.watch.fire`, and a configuration-change record for each thing
   you changed on the Streams pages.
 
-### 10. Switch it off again
+### 10. Make a tool over one topic in Studio, with no code
+
+`orders__stream` takes the topic as an argument. A tool over `orders.status` alone, with its own
+key field, modes, retention and digest, is a form in MCP Studio
+([Stream Tool Creator Guide](../studio/MCP%20Studio%20Stream%20Tool%20Creator%20Guide.md)). Open
+**MCP Studio → Streaming tool** (`/studio/stream`; the item is there only while streams are on):
+
+1. **Source kind** `kafka`; **Connection** `orders`; **Broker topic** `orders.status` (offered from
+   the allowlist).
+2. **Name** `order_status_stream`; **Description** "The status changes of orders, latest per order."
+3. **Key field** `$.key`; tick the **state**, **digest** and **events** modes; **Default mode** `state`.
+4. **Events kept** `2000`, **Oldest event kept** `3600`; a digest row `$.value.status` with `top:5`.
+5. As an administrator, leave **Enable its topic when it is deployed** ticked.
+
+The generated config on the right is rebuilt as you type and checked by the loader's and the
+linter's own rules; try **Events kept** above `streams.retention.max_events_limit` and the error
+appears under that field. Tick **I have reviewed this config** and **Deploy**. Then call it with no
+arguments at all:
+
+```bash
+call '{"tool":"order_status_stream","arguments":{}}'
+```
+
+The first result is the state view: one row per order key, as in step 5, from a topic of its own
+named `order_status_stream` on **Streams → Topics**. If a policy rule asks for approval of
+`studio.deploy`, the deploy answers with an approval id; approve it on **Approvals** and deploy again.
+
+### 11. Switch it off again
 
 On **Streams → Settings**, press **Switch off** on `streams.watches.enabled`: `sajha_stream_watch`
 answers "Tool not found" on every worker within seconds; **Restore** brings it back. The page can
 only switch off, lower or raise toward safety; to switch a feature on or loosen a limit, change
-configuration. Remove the connection on the Data connectors page (its three tools go with it),
+configuration. Delete `order_status_stream` (Studio's delete, `POST /admin/studio/delete`), remove the connection on the Data connectors page (its three tools go with it),
 delete the workflow, and finally:
 
 ```bash
@@ -248,6 +276,7 @@ docker exec kafka kafka-topics --bootstrap-server localhost:9092 --delete --topi
 - A Kafka topic behind three governed tools, with a masked field, read without touching the broker
 - Cursor reads that any worker can answer, the current state per key, and an explicit gap
 - A watch that started a workflow, visible in the console and the audit
+- A tool over one topic made in Studio's Stream creator, with no code
 - Every part switched off again from the console or configuration
 
 ## Next

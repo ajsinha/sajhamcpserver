@@ -502,6 +502,15 @@ PAGE_HELP: dict = {
         'terms': ['LLM tool creator', 'LLM tool', 'Mode (LLM tool)', 'Planner', 'Conversation memory',
                   'Sampling (LLM tools)', 'Mock provider', 'Studio permission', 'Tool creator (ownership)'],
         'guide': 'MCP Studio LLM Tool Creator Guide.md'},
+    'studio_stream': {
+        'what': 'Make a streaming tool with no code: choose a source kind from the source registry (a polled tool, a '
+                'Kafka topic, SAJHA\'s own events or a proxied resource), its key field, modes, retention within the '
+                'ceilings, digest fields and conflation; checked by the loader\'s and lint\'s own rules and deployed '
+                'through the review and policy gate.',
+        'terms': ['Streaming tool', 'Stream source', 'Stream topic', 'State view', 'Window digest', 'Conflation',
+                  'Materialized topic', 'Peek read', 'Configuration ceiling', 'Proposal hash', 'Policy engine',
+                  'Studio permission'],
+        'guide': 'MCP Studio Stream Tool Creator Guide.md'},
     'studio_json': {
         'what': 'Deploy a tool from a pasted or uploaded tool config (administrators), filed in a tool folder you choose.',
         'terms': ['Import JSON', 'Tool configuration', 'Tool folder', 'Creator'],

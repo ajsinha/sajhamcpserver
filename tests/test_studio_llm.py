@@ -238,14 +238,15 @@ def test_a_creator_permission_opens_only_that_creator(env):
 
 def test_permission_helpers():
     from types import SimpleNamespace
-    from sajha.auth import AuthContext, STUDIO_CREATORS, can_use_creator, studio_creators
+    from sajha.auth import AuthContext, STUDIO_CREATORS, can_use_creator, creator_off, studio_creators
     admin = AuthContext(authenticated=True, is_admin=True)
-    assert studio_creators(admin) == list(STUDIO_CREATORS) and can_use_creator(admin, 'planner')
+    on = [c for c in STUDIO_CREATORS if not creator_off(c)]       # the Stream creator only while streams are on
+    assert studio_creators(admin) == on and can_use_creator(admin, 'planner')
     ctx = AuthContext(authenticated=True, auth_type='jwt')
     ctx._studio_grants_cache = [('llm', {'use'}), ('re*', {'read'})]
     assert can_use_creator(ctx, 'llm') and not can_use_creator(ctx, 'rest') and not can_use_creator(ctx, 'planner')
     ctx._studio_grants_cache = [('*', {'*'})]
-    assert set(studio_creators(ctx)) == set(STUDIO_CREATORS) - {'planner', 'json'}     # admin-only creators
+    assert set(studio_creators(ctx)) == set(on) - {'planner', 'json'}     # admin-only creators
     assert not studio_creators(AuthContext(authenticated=True, auth_type='apikey', _db=SimpleNamespace()))
 
 

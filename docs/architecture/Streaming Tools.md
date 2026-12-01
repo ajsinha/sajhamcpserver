@@ -118,7 +118,7 @@ subclass its Python files define through `register_tool`.
   of the package. A source kind whose driver is not installed is reported through `requires`
   and the skipped-tools mechanism. As built: the base class is `StreamSource`
   (`sajha/streams/sources/base.py`), the registry `register_source_kind` and `source_class`
-  (`sajha/streams/sources/__init__.py`); `internal`, `poll` and `kafka` register through it.
+  (`sajha/streams/sources/__init__.py`); `internal`, `poll`, `kafka` and `federated` register through it. A kind may also declare the form Studio's Stream creator shows for it (`SUMMARY`, `FORM`, `EVENT_FIELDS` on the class); one that does not still works there.
 - **The shared `sajha_stream_*` tools are normal tools**: config files in the `sajha` tool
   folder (implementation `sajha.streams.tool.SharedStreamTool`, `"stream": {"shared": <role>}`),
   loaded by the registry, each one able to be disabled. The registry asks the gate
@@ -129,9 +129,13 @@ subclass its Python files define through `register_tool`.
   behave exactly as now; only the settings and gate modules of `sajha/streams/` are read (to
   hold the stream configs back), and no service, source or thread is loaded. A regression test
   holds this (section 14).
-- **A no-code path is a stretch goal**: a Studio creator or a Describe draft that writes a
-  streaming tool config for a poll source or an enabled broker topic. It is placed in the last
-  build phase of the wave and may slip; nothing else depends on it.
+- **A no-code path: the Stream creator** in MCP Studio (`/studio/stream`) writes a streaming
+  tool config from a form, over any registered source kind (each kind's fields are what its class
+  declares in `StreamSource.FORM`; a kind without them is asked for its settings as JSON), checks
+  it with `validate_block`, lint and the gate, and deploys it through Describe a tool's review and
+  policy gate. It exists only while streams are on and `streams.studio.enabled` allows it
+  ([its guide](../studio/MCP%20Studio%20Stream%20Tool%20Creator%20Guide.md)). Describe a tool does
+  not propose streaming tools.
 
 A streaming tool config, complete:
 
@@ -203,7 +207,8 @@ A streaming tool is an ordinary registry tool with one more config block, in the
 loaded. There is no parallel registry. The `stream` block is declarative: `source` (the kind,
 or a dotted `implementation`, and that kind's settings), `key` (the arguments that name the
 topic), `key_field` (the event field the state view is keyed by), `event_schema`, `conflate`,
-`modes`, `retention`, `read` limits, `digest` fields and `ttl`, plus `topic` (the base name an
+`modes`, `default_mode` (the mode a call without `mode` gets, when it is offered; otherwise state
+for a keyed stream, else digest), `retention`, `read` limits, `digest` fields and `ttl`, plus `topic` (the base name an
 administrator manages; a template over the key arguments such as `"orders/{topic}"`) and `mask`
 (field paths replaced before storage). `conflate: {key, interval_ms}` keeps only the latest event per
 key per interval (Glossary, Conflation): the first event for a key in an interval is stored at once,
@@ -244,7 +249,7 @@ Rules:
 |---|---|---|
 | internal | SAJHA's own change events from the change bus, every worker's: tool and prompt catalog changes, resources and resource updates (`stream.source.kinds`, `uri_prefix`); stream hints themselves are never streamed | No external dependency. Workflow runs, notices and tool health as events are planned |
 | poll | Calls an existing request/response tool on an interval and turns new items into events, by an id path (`tool`, `interval_seconds`, `items`, `id`, `time`, `arguments`) | Runs the tool through its normal path as the service identity `service:streams`, allowed that one tool only, so its outbound guard, credentials, breaker, rate limit and audit apply; the interval is never below `streams.sources.poll.min_interval_seconds` and respects the provider's terms ([Open Data Tools](Open%20Data%20Tools.md)). A proxied tool (another server's) is refused. Opening a poll stream needs access to the wrapped tool too |
-| kafka | A broker topic, through a connection in Data Connectors | Section 8 |
+| kafka | A broker topic, through a connection in Data Connectors: the subscription's `topic` argument (`topic_argument`), or one fixed `topic` (a tool over one topic, as the Stream creator writes) | Section 8 |
 | pulsar (planned) | A Pulsar topic, the same way | Section 8 |
 | federated | A proxied MCP server's resource (`uri`: `sajha-federation://...`): SAJHA subscribes at the upstream when it offers `resources.subscribe`, and on each update (and every `interval_seconds`, default 300) reads the resource and appends an event when its content changed (`sajha/streams/sources/federated.py`) | Only an approved resource is read; the upstream's shared identity is used (per-user credential modes are not offered: the topic is shared); needs `federation.enabled` |
 

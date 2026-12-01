@@ -29,6 +29,22 @@ class StreamSource:
     #: the kind name this class is registered under (informational)
     kind: str = ''
 
+    # -- form metadata (optional; read by Studio's Stream creator) -----------
+    #: one line saying what the kind streams
+    SUMMARY: str = ''
+    #: the ``stream.source`` settings a form asks for, each
+    #: ``{"name", "label", "type", "required"?, "help"?, "default"?, "choices"?, "min_setting"?}``; ``type`` is
+    #: text, integer, number, choice, multichoice, path, tool, arguments, connection, broker_topic or resource.
+    #: None: the kind declares no form, and the creator asks for its settings as a JSON object.
+    FORM: Optional[List[Dict[str, Any]]] = None
+    #: paths into an event's data that make good key fields (the poll source derives them from the tool)
+    EVENT_FIELDS: List[str] = []
+
+    @classmethod
+    def form(cls) -> Optional[List[Dict[str, Any]]]:
+        """The settings form of this kind (a copy of :attr:`FORM`), or None when it declares none."""
+        return [dict(f) for f in cls.FORM] if cls.FORM is not None else None
+
     def __init__(self, topic: Any, settings: Dict[str, Any], emit: Emit,
                  position: Optional[Dict[str, Any]] = None):
         self.topic = topic                  # sajha.streams.service.Topic

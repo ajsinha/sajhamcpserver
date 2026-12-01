@@ -928,6 +928,7 @@ streams:
   sql: {enabled: false, max_rows: 200, timeout_seconds: 10}
   hints: {enabled: true, min_interval_ms: 1000}
   topics: {default_enabled: false, allow_materialize: true}   # a topic serves nothing until enabled
+  studio: {enabled: true}           # MCP Studio's Stream creator (/studio/stream), while streams are on
   limits: {max_topics: 200, max_subscriptions: 1000, max_subscriptions_per_user: 20,
            max_events_per_read: 200, max_result_bytes: 32768, max_event_bytes: 8192,
            max_state_rows: 200, max_state_keys: 100000}

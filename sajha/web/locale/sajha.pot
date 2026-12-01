@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: SAJHA MCP Server console VERSION\n"
 "Report-Msgid-Bugs-To: ajsinha@gmail.com\n"
-"POT-Creation-Date: 2026-11-30 18:53-0500\n"
+"POT-Creation-Date: 2026-11-30 19:37-0500\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -25,11 +25,11 @@ msgstr ""
 msgid "Skip to content"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:120 sajha/web/templates/landing.html:40
+#: sajha/web/templates/common/_nav.html:121 sajha/web/templates/landing.html:40
 msgid "Main"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:128 sajha/web/templates/landing.html:46
+#: sajha/web/templates/common/_nav.html:129 sajha/web/templates/landing.html:46
 msgid "Toggle navigation"
 msgstr ""
 
@@ -52,7 +52,7 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_dbquery.html:234
 #: sajha/web/templates/admin/studio/studio_home.html:334
 #: sajha/web/templates/admin/studio/studio_rest.html:297 sajha/web/templates/auth/login.html:67
-#: sajha/web/templates/common/_nav.html:110 sajha/web/templates/common/_nav.html:112
+#: sajha/web/templates/common/_nav.html:111 sajha/web/templates/common/_nav.html:113
 #: sajha/web/templates/common/base.html:58 sajha/web/templates/dashboard/dashboard.html:214
 #: sajha/web/templates/help/category.html:8 sajha/web/templates/help/comparison.html:12
 #: sajha/web/templates/help/glossary.html:9 sajha/web/templates/help/guide_view.html:12
@@ -81,7 +81,8 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_json.html:23
 #: sajha/web/templates/admin/studio/studio_llm.html:45
 #: sajha/web/templates/admin/studio/studio_planners.html:50
-#: sajha/web/templates/admin/studio/studio_rest.html:277 sajha/web/templates/common/_nav.html:11
+#: sajha/web/templates/admin/studio/studio_rest.html:277
+#: sajha/web/templates/admin/studio/studio_stream.html:39 sajha/web/templates/common/_nav.html:11
 #: sajha/web/templates/dashboard/dashboard.html:3 sajha/web/templates/landing.html:59
 #: sajha/web/templates/prompts/prompt_create.html:12 sajha/web/templates/prompts/prompt_detail.html:12
 #: sajha/web/templates/prompts/prompt_test.html:12 sajha/web/templates/prompts/prompts_list.html:12
@@ -174,7 +175,7 @@ msgstr ""
 
 #. help catalog: architecture
 #: sajha/web/templates/admin/sajhanet.html:27 sajha/web/templates/common/_nav.html:33
-#: sajha/web/templates/common/_nav.html:90 sajha/web/templates/landing.html:104
+#: sajha/web/templates/common/_nav.html:91 sajha/web/templates/landing.html:104
 msgid "SAJHA Net"
 msgstr ""
 
@@ -458,7 +459,7 @@ msgstr ""
 msgid "Tool Configuration - %(tool_name)s - SAJHA MCP Server"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:855 sajha/web/templates/tools/tool_config.html:78
+#: sajha/web/templates/admin/studio/studio_home.html:894 sajha/web/templates/tools/tool_config.html:78
 msgid "Tool Configuration"
 msgstr ""
 
@@ -520,8 +521,8 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_powerbidax.html:353
 #: sajha/web/templates/admin/studio/studio_rest.html:333
 #: sajha/web/templates/admin/studio/studio_sharepoint.html:212
-#: sajha/web/templates/composite/builder.html:48 sajha/web/templates/prompts/prompt_create.html:69
-#: sajha/web/templates/prompts/prompt_detail.html:114
+#: sajha/web/templates/admin/studio/studio_stream.html:98 sajha/web/templates/composite/builder.html:48
+#: sajha/web/templates/prompts/prompt_create.html:69 sajha/web/templates/prompts/prompt_detail.html:114
 #: sajha/web/templates/reporting/report_library_detail.html:37
 #: sajha/web/templates/tools/tool_config.html:132 sajha/web/templates/tools/tool_schema.html:77
 #: sajha/web/templates/tools/tools_list.html:94 sajha/web/templates/workflows/workflows.html:89
@@ -665,7 +666,7 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_api_import.html:92
 #: sajha/web/templates/admin/studio/studio_dbquery.html:391
 #: sajha/web/templates/admin/studio/studio_describe.html:100
-#: sajha/web/templates/admin/studio/studio_home.html:800
+#: sajha/web/templates/admin/studio/studio_home.html:839
 #: sajha/web/templates/admin/studio/studio_rest.html:597
 #: sajha/web/templates/admin/studio/studio_script.html:355 sajha/web/templates/ai/ask.html:98
 #: sajha/web/templates/prompts/prompt_test.html:115 sajha/web/templates/tools/tool_execute.html:49
@@ -740,7 +741,7 @@ msgstr ""
 msgid "Disabled"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:816
+#: sajha/web/templates/admin/studio/studio_home.html:855
 #: sajha/web/templates/prompts/prompt_detail.html:52 sajha/web/templates/tools/tool_schema.html:54
 msgid "Description:"
 msgstr ""
@@ -952,7 +953,7 @@ msgstr ""
 #: sajha/web/templates/admin/federation.html:172
 #: sajha/web/templates/admin/studio/studio_describe.html:238
 #: sajha/web/templates/admin/system_monitor.html:256 sajha/web/templates/common/_nav.html:9
-#: sajha/web/templates/common/_nav.html:85 sajha/web/templates/net/_instance_tabs.html:3
+#: sajha/web/templates/common/_nav.html:86 sajha/web/templates/net/_instance_tabs.html:3
 #: sajha/web/templates/tools/tools_list.html:3
 msgid "Tools"
 msgstr ""
@@ -1059,7 +1060,7 @@ msgstr ""
 
 #: sajha/web/templates/admin/admin_tools.html:80
 #: sajha/web/templates/admin/studio/studio_dbquery.html:258
-#: sajha/web/templates/admin/studio/studio_home.html:781
+#: sajha/web/templates/admin/studio/studio_home.html:820
 #: sajha/web/templates/admin/studio/studio_livelink.html:204
 #: sajha/web/templates/admin/studio/studio_powerbi.html:254
 #: sajha/web/templates/admin/studio/studio_powerbidax.html:188
@@ -1115,7 +1116,8 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_json.html:21
 #: sajha/web/templates/admin/studio/studio_llm.html:43
 #: sajha/web/templates/admin/studio/studio_planners.html:48
-#: sajha/web/templates/admin/studio/studio_rest.html:275 sajha/web/templates/net/instance.html:22
+#: sajha/web/templates/admin/studio/studio_rest.html:275
+#: sajha/web/templates/admin/studio/studio_stream.html:37 sajha/web/templates/net/instance.html:22
 #: sajha/web/templates/prompts/prompt_create.html:10 sajha/web/templates/prompts/prompt_detail.html:10
 #: sajha/web/templates/prompts/prompt_test.html:10 sajha/web/templates/prompts/prompts_list.html:10
 #: sajha/web/templates/reporting/report_library_detail.html:20
@@ -1124,7 +1126,7 @@ msgstr ""
 
 #. help catalog: tools
 #: sajha/web/templates/admin/admin_prompts.html:13 sajha/web/templates/common/_nav.html:29
-#: sajha/web/templates/common/_nav.html:87 sajha/web/templates/dashboard/dashboard.html:80
+#: sajha/web/templates/common/_nav.html:88 sajha/web/templates/dashboard/dashboard.html:80
 #: sajha/web/templates/dashboard/dashboard.html:213 sajha/web/templates/help/about.html:61
 #: sajha/web/templates/prompts/prompt_create.html:13 sajha/web/templates/prompts/prompt_detail.html:13
 #: sajha/web/templates/prompts/prompt_test.html:13 sajha/web/templates/prompts/prompts_list.html:13
@@ -1346,7 +1348,7 @@ msgstr ""
 msgid "Prompt Information"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:820
+#: sajha/web/templates/admin/studio/studio_home.html:859
 #: sajha/web/templates/prompts/prompt_detail.html:55 sajha/web/templates/prompts/prompt_detail.html:192
 #: sajha/web/templates/prompts/prompts_list.html:35
 msgid "Category:"
@@ -1391,7 +1393,7 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_describe.html:232
 #: sajha/web/templates/admin/studio/studio_llm.html:89
 #: sajha/web/templates/admin/studio/studio_powerbidax.html:343
-#: sajha/web/templates/composite/builder.html:39
+#: sajha/web/templates/admin/studio/studio_stream.html:91 sajha/web/templates/composite/builder.html:39
 #: sajha/web/templates/monitoring/monitoring_users.html:100
 #: sajha/web/templates/prompts/prompt_detail.html:113
 #: sajha/web/templates/reporting/report_library_detail.html:37
@@ -1656,7 +1658,7 @@ msgid "More in"
 msgstr ""
 
 #. help catalog: reference
-#: sajha/web/templates/common/_nav.html:114 sajha/web/templates/common/base.html:58
+#: sajha/web/templates/common/_nav.html:115 sajha/web/templates/common/base.html:58
 #: sajha/web/templates/help/_help_footer.html:22 sajha/web/templates/help/glossary.html:5
 #: sajha/web/templates/help/glossary.html:9 sajha/web/templates/help/glossary.html:13
 #: sajha/web/templates/help/index.html:24
@@ -2002,7 +2004,7 @@ msgstr ""
 msgid "No terms match your search."
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:113 sajha/web/templates/common/base.html:58
+#: sajha/web/templates/common/_nav.html:114 sajha/web/templates/common/base.html:58
 #: sajha/web/templates/help/guide_view.html:13 sajha/web/templates/help/guides.html:4
 #: sajha/web/templates/help/guides.html:8
 msgid "Guides"
@@ -2048,7 +2050,7 @@ msgid "Tools and prompts"
 msgstr ""
 
 #. help catalog: tools
-#: sajha/web/templates/common/_nav.html:116 sajha/web/templates/help/help_tools.html:9
+#: sajha/web/templates/common/_nav.html:117 sajha/web/templates/help/help_tools.html:9
 #: sajha/web/templates/help/help_tools.html:13 sajha/web/templates/help/index.html:25
 msgid "Tool catalog"
 msgstr ""
@@ -2140,7 +2142,7 @@ msgid "Workflows - %(app_name)s"
 msgstr ""
 
 #. help catalog: architecture
-#: sajha/web/templates/common/_nav.html:16 sajha/web/templates/common/_nav.html:74
+#: sajha/web/templates/common/_nav.html:16 sajha/web/templates/common/_nav.html:75
 #: sajha/web/templates/workflows/workflows.html:48
 msgid "Workflows"
 msgstr ""
@@ -2961,7 +2963,7 @@ msgstr ""
 msgid "My API keys - SAJHA MCP Server"
 msgstr ""
 
-#: sajha/web/templates/account/apikeys.html:13 sajha/web/templates/common/_nav.html:165
+#: sajha/web/templates/account/apikeys.html:13 sajha/web/templates/common/_nav.html:166
 msgid "My API keys"
 msgstr ""
 
@@ -3168,8 +3170,8 @@ msgid "Connected accounts - SAJHA MCP Server"
 msgstr ""
 
 #: sajha/web/templates/account/connections.html:13
-#: sajha/web/templates/account/server_connections.html:17 sajha/web/templates/common/_nav.html:91
-#: sajha/web/templates/common/_nav.html:163
+#: sajha/web/templates/account/server_connections.html:17 sajha/web/templates/common/_nav.html:92
+#: sajha/web/templates/common/_nav.html:164
 msgid "Connected accounts"
 msgstr ""
 
@@ -3322,8 +3324,8 @@ msgstr ""
 
 #. help catalog: architecture
 #: sajha/web/templates/account/server_connect.html:13
-#: sajha/web/templates/account/server_connections.html:13 sajha/web/templates/common/_nav.html:92
-#: sajha/web/templates/common/_nav.html:164
+#: sajha/web/templates/account/server_connections.html:13 sajha/web/templates/common/_nav.html:93
+#: sajha/web/templates/common/_nav.html:165
 msgid "Server connections"
 msgstr ""
 
@@ -3626,7 +3628,7 @@ msgstr ""
 msgid "Connect"
 msgstr ""
 
-#: sajha/web/templates/account/server_connections.html:59 sajha/web/templates/common/_nav.html:84
+#: sajha/web/templates/account/server_connections.html:59 sajha/web/templates/common/_nav.html:85
 msgid "Manage"
 msgstr ""
 
@@ -4020,288 +4022,297 @@ msgstr ""
 msgid "Slice a cube as a tool"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/_studio_nav.html:21
-#: sajha/web/templates/admin/studio/studio_llm.html:47 sajha/web/templates/common/_nav.html:71
-msgid "LLM tool"
+#: sajha/web/templates/common/_nav.html:71
+msgid "Streaming tool"
 msgstr ""
 
 #: sajha/web/templates/common/_nav.html:71
+msgid "A realtime feed as a tool: a polled tool, a Kafka topic or SAJHA events"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/_studio_nav.html:22
+#: sajha/web/templates/admin/studio/studio_llm.html:47 sajha/web/templates/common/_nav.html:72
+msgid "LLM tool"
+msgstr ""
+
+#: sajha/web/templates/common/_nav.html:72
 msgid "A tool whose work a language model does: mode, model, tools, limits"
 msgstr ""
 
 #: sajha/web/templates/admin/studio/studio_planners.html:52
-#: sajha/web/templates/admin/studio/studio_planners.html:59 sajha/web/templates/common/_nav.html:72
+#: sajha/web/templates/admin/studio/studio_planners.html:59 sajha/web/templates/common/_nav.html:73
 msgid "Planner editor"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:72
+#: sajha/web/templates/common/_nav.html:73
 msgid "Planner files: check, graph, dry run, versions (admins)"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:73
+#: sajha/web/templates/common/_nav.html:74
 msgid "Composite builder"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:73
+#: sajha/web/templates/common/_nav.html:74
 msgid "Chain tools into one"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:74
+#: sajha/web/templates/common/_nav.html:75
 msgid "Steps, branches and loops on a schedule or trigger"
 msgstr ""
 
 #. help catalog: studio
-#: sajha/web/templates/common/_nav.html:76
+#: sajha/web/templates/common/_nav.html:77
 msgid "MCP Studio"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:76
+#: sajha/web/templates/common/_nav.html:77
 msgid "Code & services"
 msgstr ""
 
 #. help catalog: studio
-#: sajha/web/templates/common/_nav.html:77
+#: sajha/web/templates/common/_nav.html:78
 msgid "Enterprise sources"
 msgstr ""
 
 #. help catalog: studio
-#: sajha/web/templates/common/_nav.html:78
+#: sajha/web/templates/common/_nav.html:79
 msgid "Language models"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:79
+#: sajha/web/templates/common/_nav.html:80
 msgid "Compose"
 msgstr ""
 
-#: sajha/web/templates/admin/admin_user_create.html:243 sajha/web/templates/common/_nav.html:83
+#: sajha/web/templates/admin/admin_user_create.html:243 sajha/web/templates/common/_nav.html:84
 #: sajha/web/templates/common/user_config.html:172
 msgid "Admin"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:85
+#: sajha/web/templates/common/_nav.html:86
 msgid "Enable, disable and configure tools"
 msgstr ""
 
-#: sajha/web/templates/admin/credential_file.html:20 sajha/web/templates/common/_nav.html:86
+#: sajha/web/templates/admin/credential_file.html:20 sajha/web/templates/common/_nav.html:87
 #: sajha/web/templates/dashboard/dashboard.html:73 sajha/web/templates/net/_instance_tabs.html:3
 msgid "Users"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:86
+#: sajha/web/templates/common/_nav.html:87
 msgid "Accounts and roles"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:87
+#: sajha/web/templates/common/_nav.html:88
 msgid "Create, edit and retire prompts"
 msgstr ""
 
 #: sajha/web/templates/admin/apikeys_list.html:13 sajha/web/templates/admin/credential_file.html:20
-#: sajha/web/templates/common/_nav.html:88
+#: sajha/web/templates/common/_nav.html:89
 msgid "API keys"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:88
+#: sajha/web/templates/common/_nav.html:89
 msgid "Keys, scopes and expiry"
 msgstr ""
 
 #. page script
 #: sajha/web/static/js/netring.js:217 sajha/web/templates/admin/federation.html:38
-#: sajha/web/templates/common/_nav.html:89
+#: sajha/web/templates/common/_nav.html:90
 msgid "Proxied MCP servers"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:89
+#: sajha/web/templates/common/_nav.html:90
 msgid "The MCP servers this instance embeds and proxies calls to: their state, tools and approvals"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:90
+#: sajha/web/templates/common/_nav.html:91
 msgid "Nets this server is in: membership, names, adding a peer"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:91
+#: sajha/web/templates/common/_nav.html:92
 msgid "Which services each user linked; revoke; vault keys"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:92
+#: sajha/web/templates/common/_nav.html:93
 msgid "Who saved their own token for each proxied server; revoke"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:93
+#: sajha/web/templates/common/_nav.html:94
 msgid "Data connectors"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:93
+#: sajha/web/templates/common/_nav.html:94
 msgid "Databases and vector stores as governed, read-only tools"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:94
+#: sajha/web/templates/common/_nav.html:95
 msgid "Plugin catalog"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:94
+#: sajha/web/templates/common/_nav.html:95
 msgid "Signed plugins from the catalog sources: review and install"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:95
+#: sajha/web/templates/common/_nav.html:96
 msgid "Governance"
 msgstr ""
 
 #: sajha/web/templates/admin/approvals.html:24 sajha/web/templates/admin/policies.html:27
-#: sajha/web/templates/common/_nav.html:96
+#: sajha/web/templates/common/_nav.html:97
 msgid "Policies"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:96
+#: sajha/web/templates/common/_nav.html:97
 msgid "Rules on every tool call; the test bench"
 msgstr ""
 
 #: sajha/web/templates/admin/approvals.html:21 sajha/web/templates/admin/policies.html:31
-#: sajha/web/templates/common/_nav.html:97
+#: sajha/web/templates/common/_nav.html:98
 msgid "Approvals"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:97
+#: sajha/web/templates/common/_nav.html:98
 msgid "Tool calls waiting for a human decision"
 msgstr ""
 
 #: sajha/web/templates/admin/audit.html:22 sajha/web/templates/admin/policies.html:32
-#: sajha/web/templates/common/_nav.html:98
+#: sajha/web/templates/common/_nav.html:99
 msgid "Audit"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:98
+#: sajha/web/templates/common/_nav.html:99
 msgid "Hash-chained audit records, integrity, SIEM sinks"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:99
+#: sajha/web/templates/common/_nav.html:100
 msgid "Operations"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:100
+#: sajha/web/templates/common/_nav.html:101
 msgid "System monitor"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:100
+#: sajha/web/templates/common/_nav.html:101
 msgid "CPU, memory and connections"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:101
+#: sajha/web/templates/common/_nav.html:102
 msgid "Async tasks"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:101
+#: sajha/web/templates/common/_nav.html:102
 msgid "Long-running calls in flight"
 msgstr ""
 
-#: sajha/web/templates/admin/streams_overview.html:9 sajha/web/templates/common/_nav.html:102
+#. help catalog: studio
+#: sajha/web/templates/admin/streams_overview.html:9 sajha/web/templates/common/_nav.html:103
 msgid "Streams"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:102
+#: sajha/web/templates/common/_nav.html:103
 msgid "Realtime feeds: topics, subscriptions, watches, switches"
 msgstr ""
 
 #: sajha/web/templates/admin/evals.html:27 sajha/web/templates/admin/tool_versions.html:27
-#: sajha/web/templates/common/_nav.html:103
+#: sajha/web/templates/common/_nav.html:104
 msgid "Tool health"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:103
+#: sajha/web/templates/common/_nav.html:104
 msgid "Probes, test runs and the schema linter"
 msgstr ""
 
-#: sajha/web/templates/admin/tool_health.html:29 sajha/web/templates/common/_nav.html:104
+#: sajha/web/templates/admin/tool_health.html:29 sajha/web/templates/common/_nav.html:105
 msgid "Tool versions"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:104
+#: sajha/web/templates/common/_nav.html:105
 msgid "Canary, pins, rollback and sunset dates"
 msgstr ""
 
 #: sajha/web/templates/admin/evals.html:24 sajha/web/templates/admin/planner_routing.html:27
-#: sajha/web/templates/admin/tool_health.html:30 sajha/web/templates/common/_nav.html:105
+#: sajha/web/templates/admin/tool_health.html:30 sajha/web/templates/common/_nav.html:106
 msgid "Evals"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:105
+#: sajha/web/templates/common/_nav.html:106
 msgid "Golden questions for Ask SAJHA, per model and planner"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:106
+#: sajha/web/templates/common/_nav.html:107
 msgid "Planner routing"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:106
+#: sajha/web/templates/common/_nav.html:107
 msgid "Planners ranked from results: approve, roll back, bandit"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:107
+#: sajha/web/templates/common/_nav.html:108
 msgid "AI providers & models"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:107
+#: sajha/web/templates/common/_nav.html:108
 msgid "Provider credentials and model profiles"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:111
+#: sajha/web/templates/common/_nav.html:112
 msgid "Learn"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:112
+#: sajha/web/templates/common/_nav.html:113
 msgid "Every topic, by section, searchable"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:113
+#: sajha/web/templates/common/_nav.html:114
 msgid "Every guide, by folder"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:114
+#: sajha/web/templates/common/_nav.html:115
 msgid "Every term, defined once"
 msgstr ""
 
 #. help catalog: reference
-#: sajha/web/templates/common/_nav.html:115
+#: sajha/web/templates/common/_nav.html:116
 msgid "Reference"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:116
+#: sajha/web/templates/common/_nav.html:117
 msgid "What this server has loaded, by group"
 msgstr ""
 
 #. help catalog: reference
-#: sajha/web/templates/common/_nav.html:117
+#: sajha/web/templates/common/_nav.html:118
 msgid "About SAJHA"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:117
+#: sajha/web/templates/common/_nav.html:118
 msgid "What it is, and what it is running now"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:118
+#: sajha/web/templates/common/_nav.html:119
 msgid "How it compares"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:118
+#: sajha/web/templates/common/_nav.html:119
 msgid "Next to MCP frameworks, gateways and hosted platforms"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:153
+#: sajha/web/templates/common/_nav.html:154
 msgid "Your dashboard"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:160
+#: sajha/web/templates/common/_nav.html:161
 msgid "no roles"
 msgstr ""
 
-#: sajha/web/templates/auth/change_password.html:45 sajha/web/templates/common/_nav.html:162
+#: sajha/web/templates/auth/change_password.html:45 sajha/web/templates/common/_nav.html:163
 msgid "Change password"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:166
+#: sajha/web/templates/common/_nav.html:167
 msgid "Log out"
 msgstr ""
 
-#: sajha/web/templates/common/_nav.html:170
+#: sajha/web/templates/common/_nav.html:171
 msgid "Sign in"
 msgstr ""
 
@@ -5415,6 +5426,7 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_olap.html:323
 #: sajha/web/templates/admin/studio/studio_olap.html:359
 #: sajha/web/templates/admin/studio/studio_olap.html:397
+#: sajha/web/templates/admin/studio/studio_stream.html:439
 #: sajha/web/templates/net/_instance_admin.html:51
 msgid "Remove"
 msgstr ""
@@ -7903,7 +7915,7 @@ msgstr ""
 msgid "Questions"
 msgstr ""
 
-#: sajha/web/templates/admin/evals.html:38 sajha/web/templates/admin/studio/_studio_nav.html:23
+#: sajha/web/templates/admin/evals.html:38 sajha/web/templates/admin/studio/_studio_nav.html:24
 #: sajha/web/templates/admin/studio/studio_planners.html:73
 #: sajha/web/templates/admin/studio/studio_planners.html:75
 msgid "Planners"
@@ -10696,6 +10708,8 @@ msgid ""
 msgstr ""
 
 #: sajha/web/templates/admin/streams_subscriptions.html:18
+#: sajha/web/templates/admin/studio/_studio_nav.html:21
+#: sajha/web/templates/admin/studio/studio_stream.html:41
 msgid "Stream"
 msgstr ""
 
@@ -11641,7 +11655,12 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/studio/_folder_field.html:11
-#: sajha/web/templates/admin/studio/studio_json.html:51 sajha/web/templates/composite/builder.html:124
+#: sajha/web/templates/admin/studio/studio_json.html:51
+#: sajha/web/templates/admin/studio/studio_stream.html:77
+#: sajha/web/templates/admin/studio/studio_stream.html:152
+#: sajha/web/templates/admin/studio/studio_stream.html:163
+#: sajha/web/templates/admin/studio/studio_stream.html:279
+#: sajha/web/templates/composite/builder.html:124
 msgid "(optional)"
 msgstr ""
 
@@ -11720,12 +11739,12 @@ msgstr ""
 msgid "Script"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/_studio_nav.html:22
+#: sajha/web/templates/admin/studio/_studio_nav.html:23
 #: sajha/web/templates/admin/studio/studio_json.html:25
 msgid "Import JSON"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/_studio_nav.html:24
+#: sajha/web/templates/admin/studio/_studio_nav.html:25
 msgid "Composite"
 msgstr ""
 
@@ -11742,6 +11761,7 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_api_import.html:55
 #: sajha/web/templates/admin/studio/studio_describe.html:56
 #: sajha/web/templates/admin/studio/studio_llm.html:59
+#: sajha/web/templates/admin/studio/studio_stream.html:53
 msgid "Design"
 msgstr ""
 
@@ -12051,8 +12071,8 @@ msgstr ""
 #. page script
 #: sajha/web/templates/admin/studio/studio_dbquery.html:388
 #: sajha/web/templates/admin/studio/studio_dbquery.html:760
-#: sajha/web/templates/admin/studio/studio_home.html:797
-#: sajha/web/templates/admin/studio/studio_home.html:1077
+#: sajha/web/templates/admin/studio/studio_home.html:836
+#: sajha/web/templates/admin/studio/studio_home.html:1116
 #: sajha/web/templates/admin/studio/studio_livelink.html:341
 #: sajha/web/templates/admin/studio/studio_powerbi.html:414
 #: sajha/web/templates/admin/studio/studio_powerbidax.html:303
@@ -12157,7 +12177,7 @@ msgid ""
 msgstr ""
 
 #: sajha/web/templates/admin/studio/studio_dbquery.html:494
-#: sajha/web/templates/admin/studio/studio_home.html:880
+#: sajha/web/templates/admin/studio/studio_home.html:919
 msgid "Tool Created!"
 msgstr ""
 
@@ -12166,7 +12186,7 @@ msgid "Your DB query tool is ready."
 msgstr ""
 
 #: sajha/web/templates/admin/studio/studio_dbquery.html:494
-#: sajha/web/templates/admin/studio/studio_home.html:880
+#: sajha/web/templates/admin/studio/studio_home.html:919
 #: sajha/web/templates/admin/studio/studio_rest.html:739
 msgid "View Tools"
 msgstr ""
@@ -12327,6 +12347,7 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_llm.html:397
 #: sajha/web/templates/admin/studio/studio_llm.html:637
 #: sajha/web/templates/admin/studio/studio_llm.html:638
+#: sajha/web/templates/admin/studio/studio_stream.html:202
 msgid "Deploy"
 msgstr ""
 
@@ -12781,113 +12802,143 @@ msgstr ""
 msgid "Open OLAP Creator"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:728
+#: sajha/web/templates/admin/studio/studio_home.html:729
+msgid "Streaming Tool"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_home.html:730
+msgid "A realtime feed, no code"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_home.html:735
+msgid ""
+"Turn a tool you poll, a Kafka topic, SAJHA's own events or a proxied resource into a streaming "
+"tool: key field, retention, modes and digest in one form."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_home.html:740
+msgid "Source kinds from the source registry"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_home.html:744
+msgid "Checked by the loader's and the linter's rules"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_home.html:748
+msgid "Reviewed and approved before deploy"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_home.html:754
+msgid "Open Stream Creator"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_home.html:767
 msgid "LLM Tool"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:729
+#: sajha/web/templates/admin/studio/studio_home.html:768
 msgid "A language model does the work"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:734
+#: sajha/web/templates/admin/studio/studio_home.html:773
 msgid ""
 "An assistant over chosen tools, a summariser, a classifier, an extractor or a judge: mode, model,"
 " instructions, allowed tools and limits in one form."
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:739
+#: sajha/web/templates/admin/studio/studio_home.html:778
 msgid "Seven modes, schemas generated per mode"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:743
+#: sajha/web/templates/admin/studio/studio_home.html:782
 msgid "Live allow/deny matching, limits within the ceilings"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:747
+#: sajha/web/templates/admin/studio/studio_home.html:786
 msgid "Tried on the mock model before deploy"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:753
+#: sajha/web/templates/admin/studio/studio_home.html:792
 msgid "Open LLM Tool Creator"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:762
-#: sajha/web/templates/admin/studio/studio_home.html:766
+#: sajha/web/templates/admin/studio/studio_home.html:801
+#: sajha/web/templates/admin/studio/studio_home.html:805
 msgid "Python Code Tool Creator"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:768
+#: sajha/web/templates/admin/studio/studio_home.html:807
 msgid ""
 "Create MCP tools by writing Python functions with the <code>@sajhamcptool</code> decorator. The "
 "system automatically generates the tool configuration and implementation files."
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:773
+#: sajha/web/templates/admin/studio/studio_home.html:812
 msgid ""
 "Your function's type hints define the input/output schemas. Required parameters have no default "
 "values."
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:785
+#: sajha/web/templates/admin/studio/studio_home.html:824
 msgid "Delete existing tool files"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:786
-#: sajha/web/templates/admin/studio/studio_home.html:1168
+#: sajha/web/templates/admin/studio/studio_home.html:825
+#: sajha/web/templates/admin/studio/studio_home.html:1207
 msgid "Delete if Exists"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:790
+#: sajha/web/templates/admin/studio/studio_home.html:829
 msgid "Lowercase letters, numbers, and underscores only"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:794
-#: sajha/web/templates/admin/studio/studio_home.html:1021
+#: sajha/web/templates/admin/studio/studio_home.html:833
+#: sajha/web/templates/admin/studio/studio_home.html:1060
 msgid "Analyze Code"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:804
+#: sajha/web/templates/admin/studio/studio_home.html:843
 msgid "Try this function in the Python Playground (runs in your browser)"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:805
+#: sajha/web/templates/admin/studio/studio_home.html:844
 msgid "Open in playground"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:813
+#: sajha/web/templates/admin/studio/studio_home.html:852
 msgid "Analysis Result"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:824
+#: sajha/web/templates/admin/studio/studio_home.html:863
 msgid "Function:"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:829
+#: sajha/web/templates/admin/studio/studio_home.html:868
 msgid "Parameters:"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:839
+#: sajha/web/templates/admin/studio/studio_home.html:878
 msgid "Python Code"
 msgstr ""
 
 #. page script
-#: sajha/web/static/js/workflows.js:196 sajha/web/templates/admin/studio/studio_home.html:840
+#: sajha/web/static/js/workflows.js:196 sajha/web/templates/admin/studio/studio_home.html:879
 msgid "Input"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:845
-#: sajha/web/templates/admin/studio/studio_home.html:1197
+#: sajha/web/templates/admin/studio/studio_home.html:884
+#: sajha/web/templates/admin/studio/studio_home.html:1236
 msgid "Ready - Enter your code and click \"Analyze Code\""
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:868
+#: sajha/web/templates/admin/studio/studio_home.html:907
 msgid "Tool Implementation"
 msgstr ""
 
-#: sajha/web/templates/admin/studio/studio_home.html:880
+#: sajha/web/templates/admin/studio/studio_home.html:919
 msgid "Your tool is ready."
 msgstr ""
 
@@ -12932,6 +12983,7 @@ msgstr ""
 
 #: sajha/web/templates/admin/studio/studio_json.html:64
 #: sajha/web/templates/admin/studio/studio_planners.html:111
+#: sajha/web/templates/admin/studio/studio_stream.html:201
 msgid "Check"
 msgstr ""
 
@@ -13086,6 +13138,7 @@ msgid ""
 msgstr ""
 
 #: sajha/web/templates/admin/studio/studio_llm.html:58
+#: sajha/web/templates/admin/studio/studio_stream.html:52
 msgid "Guide"
 msgstr ""
 
@@ -13109,6 +13162,7 @@ msgid "1. The tool"
 msgstr ""
 
 #: sajha/web/templates/admin/studio/studio_llm.html:92
+#: sajha/web/templates/admin/studio/studio_stream.html:94
 msgid "Lowercase letters, digits and underscores."
 msgstr ""
 
@@ -13230,6 +13284,7 @@ msgid "Fields to extract"
 msgstr ""
 
 #: sajha/web/templates/admin/studio/studio_llm.html:208
+#: sajha/web/templates/admin/studio/studio_stream.html:167
 msgid "Add a field"
 msgstr ""
 
@@ -14745,6 +14800,142 @@ msgstr ""
 msgid "App registration secret"
 msgstr ""
 
+#: sajha/web/templates/admin/studio/studio_stream.html:8
+msgid "Stream - MCP Studio - SAJHA MCP Server"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:48
+msgid "Create a streaming tool"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:49
+msgid ""
+"A realtime feed as a tool, with no code: choose where its events come from, how long they are "
+"kept and how callers read them. The config is checked by the loader's and the linter's own rules "
+"and deployed through the same review gate as Describe a tool."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:59
+msgid "Streaming tools cannot run on this server now:"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:68
+msgid "1. Where the events come from"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:71
+msgid "Source kind"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:77
+msgid "Key arguments"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:79
+msgid ""
+"Arguments of the polled tool a caller may set when opening the stream; each value is its own "
+"topic."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:87
+msgid "2. The tool"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:100
+msgid "Say what the feed carries and when to use it. How to read and close a stream is added for you."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:109
+msgid "3. How callers read it"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:113
+msgid "Key field"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:113
+msgid "(needed for the state view)"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:119
+msgid "Modes"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:124
+msgid "Default mode"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:134
+msgid "4. What is kept"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:138
+msgid "Events kept"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:141
+#, python-format
+msgid "At most %(value)s (<code>streams.retention.max_events_limit</code>)."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:145
+msgid "Oldest event kept (seconds)"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:148
+#, python-format
+msgid "At most %(value)s (<code>streams.retention.max_age_limit_seconds</code>)."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:152
+msgid "Conflation interval (ms)"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:154
+msgid "Keep only the latest event per key field in each interval; empty or 0: off."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:163
+msgid "5. Digest fields"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:165
+msgid ""
+"What a digest summarises per field. With none, numeric fields get min, max, mean and last, and "
+"the rest a distinct count."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:174
+msgid "6. Its topic"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:178
+msgid "Enable its topic when it is deployed"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:180
+msgid "Materialized: the source runs with no reader (otherwise a peek read: only while someone reads)"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:182
+msgid ""
+"Peek read: the source runs only while someone reads. An administrator enables the topic, and may "
+"materialize it, on the Streams > Topics page."
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:192
+#: sajha/web/templates/admin/studio/studio_stream.html:196
+msgid "Generated config"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:197
+msgid "Policy for this deploy:"
+msgstr ""
+
+#: sajha/web/templates/admin/studio/studio_stream.html:199
+msgid "I have reviewed this config; deploy exactly this version"
+msgstr ""
+
 #: sajha/web/templates/composite/builder.html:3
 #, python-format
 msgid "Composite Tool Builder — %(app_name)s"
@@ -15499,6 +15690,15 @@ msgid ""
 " as a config file."
 msgstr ""
 
+#. page help: studio_stream
+#: sajha/web/page_help.py
+msgid ""
+"Make a streaming tool with no code: choose a source kind from the source registry (a polled tool,"
+" a Kafka topic, SAJHA's own events or a proxied resource), its key field, modes, retention within"
+" the ceilings, digest fields and conflation; checked by the loader's and lint's own rules and "
+"deployed through the review and policy gate."
+msgstr ""
+
 #. page help: studio_json
 #: sajha/web/page_help.py
 msgid ""
@@ -16225,6 +16425,18 @@ msgstr ""
 msgid ""
 "A tool a language model runs: mode, model, allowed tools, limits and memory in a form; tried on "
 "the mock model, deployed or edited as a config file."
+msgstr ""
+
+#. help catalog: studio
+#: sajha/web/help_catalog.py
+msgid "Streaming tool creator"
+msgstr ""
+
+#. help catalog: studio
+#: sajha/web/help_catalog.py
+msgid ""
+"A realtime feed as a tool with no code: a polled tool, a Kafka topic, SAJHA events or a proxied "
+"resource; checked by the loader's rules and deployed through the review gate."
 msgstr ""
 
 #. help catalog: tools
@@ -20719,7 +20931,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/studio/studio_dbquery.html:732
-#: sajha/web/templates/admin/studio/studio_home.html:1041
+#: sajha/web/templates/admin/studio/studio_home.html:1080
 #: sajha/web/templates/admin/studio/studio_rest.html:981
 msgid "Deploying..."
 msgstr ""
@@ -20734,7 +20946,7 @@ msgstr ""
 
 #. page script
 #: sajha/web/templates/admin/studio/studio_dbquery.html:754
-#: sajha/web/templates/admin/studio/studio_home.html:1071
+#: sajha/web/templates/admin/studio/studio_home.html:1110
 #: sajha/web/templates/admin/studio/studio_rest.html:1004
 #: sajha/web/templates/admin/studio/studio_script.html:745
 msgid "Deployment failed"
@@ -20938,63 +21150,63 @@ msgid "<a href=\"/admin/approvals\">Approvals</a>"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:918
+#: sajha/web/templates/admin/studio/studio_home.html:957
 msgid "Must start with lowercase letter, use only a-z, 0-9, _"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:925
+#: sajha/web/templates/admin/studio/studio_home.html:964
 msgid "Must be at least 3 characters"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:932
+#: sajha/web/templates/admin/studio/studio_home.html:971
 msgid "Tool name already exists"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:950
+#: sajha/web/templates/admin/studio/studio_home.html:989
 msgid "Please enter a valid tool name"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:956
+#: sajha/web/templates/admin/studio/studio_home.html:995
 msgid "Please enter some code"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:962
+#: sajha/web/templates/admin/studio/studio_home.html:1001
 msgid "Analyzing..."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:964
+#: sajha/web/templates/admin/studio/studio_home.html:1003
 msgid "Analyzing code..."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1006
+#: sajha/web/templates/admin/studio/studio_home.html:1045
 #, python-format
 msgid "Analysis complete - Found function \"%(function_name)s\" with %(length)s parameters"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1009
+#: sajha/web/templates/admin/studio/studio_home.html:1048
 msgid "(with warnings)"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1012
+#: sajha/web/templates/admin/studio/studio_home.html:1051
 msgid "Analysis failed"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1027
+#: sajha/web/templates/admin/studio/studio_home.html:1066
 msgid "Please analyze the code first"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1036
+#: sajha/web/templates/admin/studio/studio_home.html:1075
 #, python-format
 msgid ""
 "Are you sure you want to deploy the tool \"%(toolName)s\"?\n"
@@ -21003,79 +21215,79 @@ msgid ""
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1042
+#: sajha/web/templates/admin/studio/studio_home.html:1081
 msgid "Deploying tool..."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1065
+#: sajha/web/templates/admin/studio/studio_home.html:1104
 #, python-format
 msgid "Tool \"%(toolName)s\" deployed successfully!"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1088
+#: sajha/web/templates/admin/studio/studio_home.html:1127
 msgid "Please enter a tool name first"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1095
+#: sajha/web/templates/admin/studio/studio_home.html:1134
 msgid "Invalid tool name format"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1101
+#: sajha/web/templates/admin/studio/studio_home.html:1140
 msgid "WARNING: This will DELETE the following files if they exist:"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1104
+#: sajha/web/templates/admin/studio/studio_home.html:1143
 msgid "This action CANNOT be undone!"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1105
+#: sajha/web/templates/admin/studio/studio_home.html:1144
 msgid "Are you sure you want to proceed?"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1114
+#: sajha/web/templates/admin/studio/studio_home.html:1153
 msgid "FINAL CONFIRMATION"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1115
+#: sajha/web/templates/admin/studio/studio_home.html:1154
 #, python-format
 msgid "You are about to permanently delete tool \"%(name)s\"."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1116
+#: sajha/web/templates/admin/studio/studio_home.html:1155
 msgid "Click OK to DELETE, or Cancel to abort."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1124
+#: sajha/web/templates/admin/studio/studio_home.html:1163
 msgid "Deleting..."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1126
+#: sajha/web/templates/admin/studio/studio_home.html:1165
 msgid "Deleting tool files..."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1161
+#: sajha/web/templates/admin/studio/studio_home.html:1200
 msgid "Deletion failed"
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1176
+#: sajha/web/templates/admin/studio/studio_home.html:1215
 msgid "Write or paste a function first."
 msgstr ""
 
 #. page script
-#: sajha/web/templates/admin/studio/studio_home.html:1180
+#: sajha/web/templates/admin/studio/studio_home.html:1219
 msgid "This browser does not allow storage, so the code cannot be handed to the playground."
 msgstr ""
 
@@ -21775,6 +21987,67 @@ msgstr ""
 #: sajha/web/templates/admin/studio/studio_sharepoint.html:708
 #, python-format
 msgid "File: %(file)s"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:262
+msgid "Source settings (JSON object)"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:267
+msgid "This source kind declares no form; give its stream.source settings."
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:284
+msgid "Choose a tool"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:289
+msgid "Choose a connection"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:289
+msgid "No kafka connection in Data Connectors"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:314
+#: sajha/web/templates/admin/studio/studio_stream.html:351
+msgid "Choose a tool first."
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:352
+msgid "This tool takes no arguments."
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:419
+msgid "off here"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:428
+msgid "automatic (state when keyed, else digest)"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:435
+msgid "Field path"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:437
+msgid "Aggregates"
+msgstr ""
+
+#. page script
+#: sajha/web/templates/admin/studio/studio_stream.html:513
+msgid "The config is valid. Review it, tick the box and deploy."
 msgstr ""
 
 #. page script

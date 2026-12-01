@@ -719,6 +719,45 @@
             </div>
         </div>
 
+        {% if 'stream' in studio_creators %}
+        <!-- Stream Creator Card (only while streams are on) -->
+        <div class="col-lg-4 col-md-6 mb-3">
+            <div class="card h-100 shadow-sm tool-method-card">
+                <div class="card-header d-flex align-items-center">
+                    <i class="bi bi-broadcast fs-4 me-2" aria-hidden="true"></i>
+                    <div>
+                        <h5 class="mb-0">{{ _('Streaming Tool') }}</h5>
+                        <small class="opacity-75">{{ _('A realtime feed, no code') }}</small>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <p class="card-text">
+                        {{ _('Turn a tool you poll, a Kafka topic, SAJHA\'s own events or a proxied resource into a streaming tool: key field, retention, modes and digest in one form.') }}
+                    </p>
+                    <div class="feature-list mb-3">
+                        <div class="d-flex align-items-start mb-2">
+                            <i class="bi bi-check-circle-fill text-success me-2 mt-1" aria-hidden="true"></i>
+                            <small>{{ _('Source kinds from the source registry') }}</small>
+                        </div>
+                        <div class="d-flex align-items-start mb-2">
+                            <i class="bi bi-check-circle-fill text-success me-2 mt-1" aria-hidden="true"></i>
+                            <small>{{ _('Checked by the loader\'s and the linter\'s rules') }}</small>
+                        </div>
+                        <div class="d-flex align-items-start">
+                            <i class="bi bi-check-circle-fill text-success me-2 mt-1" aria-hidden="true"></i>
+                            <small>{{ _('Reviewed and approved before deploy') }}</small>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer bg-transparent border-0 pb-3">
+                    <a href="{{ url_for('studio_stream') }}" class="btn btn-primary w-100">
+                        <i class="bi bi-arrow-right me-1" aria-hidden="true"></i>{{ _('Open Stream Creator') }}
+                    </a>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- LLM Tool Creator Card -->
         <div class="col-lg-4 col-md-6 mb-3">
             <div class="card h-100 shadow-sm tool-method-card">
