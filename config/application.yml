@@ -929,8 +929,8 @@ connectors:
 
 # ── Streaming tools: realtime feeds as governed tools (off by default) ──
 # Every key: docs/getting-started/Configuration Reference.md#streaming-tools; design:
-# docs/architecture/Streaming Tools.md. Needs state.backend memory (one worker) or redis; with
-# redis set the cursor secret in SAJHA_STREAMS_CURSOR_SECRET (never here). [restart] keys need a
+# docs/architecture/Streaming Tools.md. Runs on state.backend memory (one worker), redis or database; with
+# redis or database set the cursor secret in SAJHA_STREAMS_CURSOR_SECRET (never here). [restart] keys need a
 # restart; the console (/admin/streams/settings) can switch the rest off or tighten them, never
 # beyond what is configured here.
 streams:

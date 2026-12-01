@@ -188,9 +188,9 @@ class StateStore(ABC):
     # A log is an ordered sequence of JSON events under one key. Each append gets the next
     # sequence number (1, 2, 3, ...; never reused while the log exists, even after trimming).
     # A log is bounded by length and by age, and the whole log (with its sequence counter)
-    # expires ``ttl`` seconds after its last append. Implemented on memory and redis; the
-    # database backend has no log (``supports_log`` False) and the streaming subsystem stays
-    # off there.
+    # expires ``ttl`` seconds after its last append. Implemented on memory, redis and database;
+    # ``supports_log`` is False on a store without a usable log (a database without the log tables),
+    # and the streaming subsystem then stays off with the reason.
 
     #: True when the backend implements the log operations below
     supports_log: bool = False

@@ -10,6 +10,11 @@ PostgreSQL a missing table is an error, never created here):
     sajha_state         k (PK), v (JSON text), ver (optimistic version), expires_at
     sajha_state_events  id (autoincrement), channel, payload, created_at
 
+and two for the ordered logs (stream event logs, docs/architecture/Streaming Tools.md §4):
+
+    sajha_state_logs        k (PK), last_seq (the counter), expires_at, max_age, next_trim_at
+    sajha_state_log_events  k + seq (PK), at, v (JSON text)
+
 Atomic updates are optimistic: read (v, ver), compute, ``UPDATE ... WHERE
 ver = :ver``; a lost race retries.  This is portable across SQLite (one host,
 several processes) and PostgreSQL (several hosts) without table locks.
@@ -19,6 +24,13 @@ process reads rows newer than the last one it saw every
 ``state.database.poll_interval_ms`` and dispatches them; rows older than a
 minute are deleted.  Latency is therefore one poll interval - fine for
 list-changed notifications and task cancels, not a message bus.
+
+Ordered logs: an append is one short transaction whose first statement moves the log's counter
+row (``UPDATE sajha_state_logs SET last_seq = last_seq + n``), so the row lock serialises the
+appenders of one log on PostgreSQL and SQLite's write lock does the same on SQLite; it then
+inserts the events and trims by length (exact) and by age.  An expired log is reset by the next
+append (its counter starts again at 1, as on memory and redis).  A janitor, run with the expiry
+sweep, deletes expired logs and trims idle logs by age, a bounded number of logs per pass.
 """
 
 from __future__ import annotations
@@ -28,9 +40,9 @@ import threading
 import time
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple
 
-from sqlalchemy import (BigInteger, Column, Float, Integer, MetaData, String, Table, Text, and_, delete, func,
-                        insert, or_, select, update)
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import (BigInteger, Column, Float, Integer, MetaData, PrimaryKeyConstraint, String, Table, Text,
+                        and_, delete, func, insert, or_, select, update)
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from sajha.core.state.base import MessageHandler, StateStore, dumps, loads
 
@@ -51,6 +63,24 @@ EVENTS_TABLE = Table(
     Column("payload", Text, nullable=False),
     Column("created_at", Float, nullable=False),
 )
+# -- ordered logs (stream event logs; docs/architecture/Streaming Tools.md §4) ----------
+LOGS_TABLE = Table(
+    "sajha_state_logs", _meta,
+    Column("k", String(512), primary_key=True),
+    Column("last_seq", BigInteger, nullable=False),            # last sequence number assigned
+    Column("expires_at", Float, nullable=True, index=True),    # the whole log, with its counter
+    Column("max_age", Float, nullable=True),                   # from the last append, for the janitor
+    Column("next_trim_at", Float, nullable=True, index=True),  # when the janitor may next trim by age
+)
+LOG_EVENTS_TABLE = Table(
+    "sajha_state_log_events", _meta,
+    Column("k", String(512), nullable=False),
+    Column("seq", BigInteger, nullable=False),
+    Column("at", Float, nullable=False),
+    Column("v", Text, nullable=False),
+    PrimaryKeyConstraint("k", "seq"),
+)
+_LOG_TABLES = (LOGS_TABLE, LOG_EVENTS_TABLE)
 
 class StateSchemaMissing(RuntimeError):
     """The state tables are missing on a database SAJHA must not change (run schema.sql there)."""
@@ -89,6 +119,8 @@ def ensure_tables(engine) -> None:
         return
     from sqlalchemy import inspect
     insp = inspect(engine)
+    # the log tables are checked on their own (log_tables_missing): without them the store
+    # still works and only the streaming subsystem stays off, saying why
     missing = [t.name for t in (STATE_TABLE, EVENTS_TABLE) if not insp.has_table(t.name)]
     if missing:
         from sajha.db.schema import apply_command
@@ -99,8 +131,22 @@ def ensure_tables(engine) -> None:
             f"(see docs/getting-started/Database Setup.md)")
 
 
+def log_tables_missing(engine) -> list:
+    """Names of the ordered-log tables missing in ``engine``'s database (always [] on SQLite,
+    where :func:`ensure_tables` creates them)."""
+    if engine.dialect.name == "sqlite":
+        return []
+    from sqlalchemy import inspect
+    insp = inspect(engine)
+    return [t.name for t in _LOG_TABLES if not insp.has_table(t.name)]
+
+
 _EVENT_RETENTION_SECONDS = 60
 _RETRIES = 200
+#: the expiry sweep (keys and logs) runs at most this often per process
+_SWEEP_SECONDS = 30
+#: the log janitor handles at most this many logs per kind of work per pass (bounded work)
+_LOG_SWEEP_BATCH = 100
 
 
 def _escape_like(s: str) -> str:
@@ -124,6 +170,8 @@ class DatabaseStateStore(StateStore):
         self._poller: Optional[threading.Thread] = None
         self._stop = threading.Event()
         self._last_sweep = 0.0
+        self._log_ok: Optional[bool] = None
+        self._log_reason = ""
 
     # -- engine ------------------------------------------------------------
 
@@ -156,7 +204,7 @@ class DatabaseStateStore(StateStore):
 
     def _sweep(self) -> None:
         now = time.time()
-        if now - self._last_sweep < 30:
+        if now - self._last_sweep < _SWEEP_SECONDS:
             return
         self._last_sweep = now
         try:
@@ -165,6 +213,11 @@ class DatabaseStateStore(StateStore):
                                                          STATE_TABLE.c.expires_at <= now)))
         except Exception as e:
             logger.debug(f"state sweep skipped: {e}")
+        if self._log_ok:
+            try:
+                self.log_sweep(now)
+            except Exception as e:
+                logger.debug(f"state log sweep skipped: {e}")
 
     @staticmethod
     def _exp(ttl: Optional[float]) -> Optional[float]:
@@ -274,8 +327,13 @@ class DatabaseStateStore(StateStore):
 
     def delete_prefix(self, prefix: str) -> int:
         full = _escape_like(self.k(prefix)) + "%"
+        logs = self.supports_log
         with self.engine.begin() as c:
-            return c.execute(delete(STATE_TABLE).where(STATE_TABLE.c.k.like(full, escape="\\"))).rowcount or 0
+            n = c.execute(delete(STATE_TABLE).where(STATE_TABLE.c.k.like(full, escape="\\"))).rowcount or 0
+            if logs:                                   # the logs under the prefix too, as on memory
+                n += c.execute(delete(LOGS_TABLE).where(LOGS_TABLE.c.k.like(full, escape="\\"))).rowcount or 0
+                c.execute(delete(LOG_EVENTS_TABLE).where(LOG_EVENTS_TABLE.c.k.like(full, escape="\\")))
+            return n
 
     def count(self, prefix: str) -> Optional[int]:
         full = _escape_like(self.k(prefix)) + "%"
@@ -306,6 +364,186 @@ class DatabaseStateStore(StateStore):
     def window_count(self, key: str, window: float) -> int:
         now = time.time()
         return len([t for t in (self.get(key) or []) if t > now - window])
+
+    # -- ordered logs ----------------------------------------------------------
+
+    @property
+    def supports_log(self) -> bool:  # type: ignore[override]
+        """True once the log tables are known to exist (always on SQLite; on PostgreSQL when the
+        operator applied a schema file that has them). Checked once per store."""
+        if self._log_ok is None:
+            try:
+                miss = log_tables_missing(self.engine)
+            except Exception as e:
+                self._log_reason = f"the state database is not available: {e}"
+                return False                       # not cached: the next call checks again
+            self._log_ok = not miss
+            if miss:
+                from sajha.db.schema import apply_command
+                self._log_reason = (
+                    f"the state database has no stream event log table ({', '.join(miss)} missing); SAJHA "
+                    f"does not create tables on {self.engine.dialect.name}: apply the schema file "
+                    f"({apply_command(self.engine)}; docs/getting-started/Database Setup.md)")
+        return bool(self._log_ok)
+
+    @property
+    def log_unavailable_reason(self) -> str:
+        """Why :attr:`supports_log` is False ('' when it is True)."""
+        return "" if self.supports_log else self._log_reason
+
+    def _write_retrying(self, fn: Callable[[Any], Any], what: str) -> Any:
+        """Run ``fn(conn)`` in one short transaction; retry on a lost insert race (IntegrityError)
+        and on a busy SQLite database or a PostgreSQL deadlock. Each attempt takes a connection and
+        returns it at once."""
+        for attempt in range(_RETRIES):
+            try:
+                with self.engine.begin() as c:
+                    return fn(c)
+            except IntegrityError:
+                pass                                   # another worker created the log first: retry
+            except OperationalError as e:
+                text = str(e).lower()
+                if not any(w in text for w in ("locked", "busy", "deadlock")):
+                    raise
+            time.sleep(min(0.001 * (attempt + 1), 0.02))
+        raise RuntimeError(f"state log {what} kept conflicting; gave up")
+
+    @staticmethod
+    def _live_log(full: str, now: float):
+        L = LOGS_TABLE.c
+        return and_(L.k == full, or_(L.expires_at.is_(None), L.expires_at > now))
+
+    def _log_alloc(self, c, full: str, n: int, now: float, expires: Optional[float],
+                   max_age: Optional[float]) -> int:
+        """Move the counter of log ``full`` by ``n`` inside transaction ``c``; the new last sequence
+        number. The first statement writes the counter row, so concurrent appenders of one log wait
+        for each other here (row lock on PostgreSQL, the write lock on SQLite) until commit."""
+        L = LOGS_TABLE.c
+        trim_at = (now + max_age) if max_age is not None else None
+        res = c.execute(update(LOGS_TABLE).where(self._live_log(full, now)).values(
+            last_seq=L.last_seq + n, expires_at=expires, max_age=max_age,
+            next_trim_at=func.coalesce(L.next_trim_at, trim_at) if trim_at is not None else None))
+        if res.rowcount != 1:
+            # expired (reset: the counter starts again at 1, as on memory and redis) or missing (create)
+            res = c.execute(update(LOGS_TABLE)
+                            .where(and_(L.k == full, L.expires_at.is_not(None), L.expires_at <= now))
+                            .values(last_seq=n, expires_at=expires, max_age=max_age, next_trim_at=trim_at))
+            if res.rowcount != 1:
+                c.execute(insert(LOGS_TABLE).values(k=full, last_seq=n, expires_at=expires, max_age=max_age,
+                                                    next_trim_at=trim_at))   # IntegrityError: retried
+            c.execute(delete(LOG_EVENTS_TABLE).where(LOG_EVENTS_TABLE.c.k == full))   # the old log's events
+        return int(c.execute(select(L.last_seq).where(L.k == full)).scalar_one())
+
+    def _log_write(self, key: str, raws: list, max_len: int, max_age: Optional[float],
+                   ttl: Optional[float]) -> list:
+        if not raws:
+            return []
+        full = self.k(key)
+        limit = max(1, int(max_len))
+        E = LOG_EVENTS_TABLE.c
+
+        def fn(c):
+            now = time.time()
+            n = len(raws)
+            last = self._log_alloc(c, full, n, now, self._exp(ttl), max_age)
+            first = last - n + 1
+            keep_from = max(first, last - limit + 1)       # events trimmed at once are never written
+            c.execute(insert(LOG_EVENTS_TABLE), [{"k": full, "seq": s, "at": now, "v": raws[s - first]}
+                                                 for s in range(keep_from, last + 1)])
+            if last > limit:
+                c.execute(delete(LOG_EVENTS_TABLE).where(and_(E.k == full, E.seq <= last - limit)))
+            if max_age is not None:
+                c.execute(delete(LOG_EVENTS_TABLE).where(and_(E.k == full, E.at < now - max_age)))
+            return list(range(first, last + 1))
+        seqs = self._write_retrying(fn, "append")
+        self._log_ok = True                            # the tables are there: the sweep may tend them
+        self._sweep()
+        return seqs
+
+    def log_append(self, key: str, event: Any, max_len: int, max_age: Optional[float] = None,
+                   ttl: Optional[float] = None) -> int:
+        return self._log_write(key, [dumps(event)], max_len, max_age, ttl)[0]
+
+    def log_append_many(self, key: str, events: list, max_len: int, max_age: Optional[float] = None,
+                        ttl: Optional[float] = None) -> list:
+        """All the events in one transaction (one counter move, one multi-row insert)."""
+        return self._log_write(key, [dumps(e) for e in events], max_len, max_age, ttl)
+
+    def log_read(self, key: str, after_seq: int, limit: int, max_age: Optional[float] = None) -> list:
+        if limit <= 0:
+            return []
+        full = self.k(key)
+        now = time.time()
+        E = LOG_EVENTS_TABLE.c
+        q = (select(E.seq, E.at, E.v)
+             .select_from(LOG_EVENTS_TABLE.join(LOGS_TABLE, LOGS_TABLE.c.k == E.k))
+             .where(and_(self._live_log(full, now), E.k == full, E.seq > int(after_seq))))
+        if max_age is not None:
+            q = q.where(E.at >= now - max_age)
+        with self.engine.connect() as c:
+            rows = c.execute(q.order_by(E.seq).limit(int(limit))).all()
+        return [(int(seq), float(at), loads(v)) for seq, at, v in rows]
+
+    def log_bounds(self, key: str) -> Tuple[Optional[int], int]:
+        full = self.k(key)
+        E = LOG_EVENTS_TABLE.c
+        first = select(func.min(E.seq)).where(E.k == full).scalar_subquery()
+        with self.engine.connect() as c:
+            row = c.execute(select(LOGS_TABLE.c.last_seq, first).where(self._live_log(full, time.time()))).first()
+        if row is None:
+            return None, 0
+        return (int(row[1]) if row[1] is not None else None), int(row[0])
+
+    def log_delete(self, key: str) -> bool:
+        full = self.k(key)
+
+        def fn(c):
+            res = c.execute(delete(LOGS_TABLE).where(LOGS_TABLE.c.k == full).returning(LOGS_TABLE.c.expires_at))
+            gone = res.all()
+            c.execute(delete(LOG_EVENTS_TABLE).where(LOG_EVENTS_TABLE.c.k == full))
+            return bool(gone) and (gone[0][0] is None or gone[0][0] > time.time())
+        return self._write_retrying(fn, "delete")
+
+    def log_sweep(self, now: Optional[float] = None, batch: int = _LOG_SWEEP_BATCH) -> Dict[str, int]:
+        """The log janitor: delete up to ``batch`` expired logs (counter and events), and trim by age
+        up to ``batch`` logs whose oldest event has aged out with no append since to trim it. Each
+        log is its own short transaction that re-checks its condition under the counter row's lock,
+        so a concurrent append always wins. Runs with the expiry sweep (at most every 30 seconds per
+        process, from appends and key/value writes). Returns what it did."""
+        now = time.time() if now is None else now
+        L, E = LOGS_TABLE.c, LOG_EVENTS_TABLE.c
+        with self.engine.connect() as c:
+            expired = [r[0] for r in c.execute(
+                select(L.k).where(and_(L.expires_at.is_not(None), L.expires_at <= now)).limit(batch)).all()]
+            due = [r[0] for r in c.execute(
+                select(L.k).where(and_(L.next_trim_at.is_not(None), L.next_trim_at <= now,
+                                       or_(L.expires_at.is_(None), L.expires_at > now))).limit(batch)).all()]
+        done = {"expired": 0, "trimmed": 0}
+        for full in expired:
+            def drop(c, full=full):
+                res = c.execute(delete(LOGS_TABLE).where(and_(L.k == full, L.expires_at.is_not(None),
+                                                              L.expires_at <= now)))
+                if res.rowcount != 1:
+                    return False                       # an append revived it first
+                c.execute(delete(LOG_EVENTS_TABLE).where(E.k == full))
+                return True
+            done["expired"] += bool(self._write_retrying(drop, "sweep"))
+        for full in due:
+            def trim(c, full=full):
+                # the counter row first (the order appends take), then the events
+                res = c.execute(update(LOGS_TABLE).where(and_(L.k == full, L.next_trim_at <= now,
+                                                              L.max_age.is_not(None)))
+                                .values(next_trim_at=None))
+                if res.rowcount != 1:
+                    return False
+                max_age = float(c.execute(select(L.max_age).where(L.k == full)).scalar_one())
+                c.execute(delete(LOG_EVENTS_TABLE).where(and_(E.k == full, E.at < now - max_age)))
+                oldest = c.execute(select(func.min(E.at)).where(E.k == full)).scalar()
+                if oldest is not None:
+                    c.execute(update(LOGS_TABLE).where(L.k == full).values(next_trim_at=float(oldest) + max_age))
+                return True
+            done["trimmed"] += bool(self._write_retrying(trim, "sweep"))
+        return done
 
     # -- pub/sub -------------------------------------------------------------
 

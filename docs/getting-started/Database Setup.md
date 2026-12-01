@@ -117,7 +117,8 @@ on PostgreSQL 17.11 (`postgres:17-alpine`): the start-up check passed, and a ser
 workflows, reports, BI, Ask SAJHA, API keys, audit, notices and the usage reports.
 
 If `state.database.url` points the state store at a different PostgreSQL database, run
-`schema.sql` there too (only its `sajha_state` and `sajha_state_events` tables are used).
+`schema.sql` there too (only its `sajha_state`, `sajha_state_events`, `sajha_state_logs` and
+`sajha_state_log_events` tables are used).
 
 ## 3. The start-up check
 
@@ -170,6 +171,16 @@ Example: the release that adds SAJHA Net identity adds the table `sajhanet_api_k
 indexes. On PostgreSQL run what `python -m sajha.db upgrade-sql` prints before the new release
 starts (SAJHA refuses to start without the table under `db.schema_check: strict`); on SQLite SAJHA
 creates it. The table is written only when SAJHA Net is on.
+
+Example: the release that adds the stream event log of the `database` state backend adds the tables
+`sajha_state_logs` (one counter row per log, with indexes on `expires_at` and `next_trim_at`) and
+`sajha_state_log_events` (the retained events, keyed by log and sequence number). On PostgreSQL run
+what `upgrade-sql` prints before the new release starts, in SAJHA's database and in
+`state.database.url`'s if that names another; on SQLite SAJHA creates them. They are written only by
+streaming tools on `state.backend: database`. If they are missing on a database the state store uses
+(`db.schema_check: warn`, or a separate `state.database.url` database), the server runs and only the
+streaming subsystem stays off, with the `streams.backend_unsupported` notice naming the tables
+([Streaming Tools](../architecture/Streaming%20Tools.md#4-the-stream-event-log)).
 
 ## 5. Deployments
 
@@ -239,6 +250,7 @@ their own SQLite database still use SQLite.
 | `Refusing to start: database schema is not ready` | Tables or columns are missing. New database: section 2. Upgrade: run the statements the message prints (`python -m sajha.db upgrade-sql`, section 4). |
 | `No roles in the database: nobody can sign in` | `seed.sql` has not run. Run it once. |
 | `state.backend database: table(s) sajha_state ... missing` | The state store's database (`state.database.url`) has no schema. Run `schema.sql` there. |
+| Streams overview: `the state database has no stream event log table (sajha_state_logs ... missing)` | The state store's database predates the stream event log tables. Run `upgrade-sql` (section 4) or `schema.sql` there, then restart. |
 | `Usage ledger off: table obs_usage_events is missing` | The table is missing (`db.schema_check: warn` let SAJHA start). Run `schema.sql`. |
 | `table connected_accounts is missing` | Same, for the connected-accounts vault. |
 | SQLite start-up names a missing column | The development database is older than the code. Recreate it (delete the file; section 1); to keep its data, run the printed `ALTER TABLE` instead. |

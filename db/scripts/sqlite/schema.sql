@@ -254,6 +254,28 @@ CREATE TABLE IF NOT EXISTS sajha_state_events (
     created_at           REAL             NOT NULL
 );
 
+-- ── State store ordered logs: stream event logs on state.backend database
+--    (sajha/core/state/database.py; docs/architecture/Streaming Tools.md §4).
+--    One counter row per log, and its retained events keyed by (log, sequence number).
+CREATE TABLE IF NOT EXISTS sajha_state_logs (
+    k                    VARCHAR(512)     NOT NULL PRIMARY KEY,
+    last_seq             BIGINT           NOT NULL,
+    expires_at           REAL,
+    max_age              REAL,
+    next_trim_at         REAL
+);
+CREATE INDEX IF NOT EXISTS ix_sajha_state_logs_expires_at ON sajha_state_logs (expires_at);
+CREATE INDEX IF NOT EXISTS ix_sajha_state_logs_next_trim_at ON sajha_state_logs (next_trim_at);
+
+CREATE TABLE IF NOT EXISTS sajha_state_log_events (
+    k                    VARCHAR(512)     NOT NULL,
+    seq                  BIGINT           NOT NULL,
+    at                   REAL             NOT NULL,
+    v                    TEXT             NOT NULL,
+    PRIMARY KEY (k, seq)
+);
+-- ── end of the state store ordered logs
+
 -- ── Usage ledger behind the Usage & cost dashboard (sajha/observability/usage.py) ──
 CREATE TABLE IF NOT EXISTS obs_usage_events (
     id                   INTEGER          NOT NULL PRIMARY KEY,

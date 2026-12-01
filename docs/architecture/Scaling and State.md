@@ -42,6 +42,7 @@ implementations. Each process builds one store from `state.*` at start-up
 | `incr`: atomic counter | under a lock | `INCRBYFLOAT` plus a TTL set in Lua | `update` |
 | sliding windows (rate limits) | list of timestamps | one sorted set per key, trimmed in Lua | JSON list of timestamps |
 | leases: `lease_claim` / `lease_renew` / `lease_release` / `lease_holder` (§4.7) | `add` and `update` | `SET NX PX` and `WATCH`/`MULTI` | `add` and `update` |
+| ordered logs (stream event logs): `log_append` / `log_append_many` / `log_read` / `log_bounds` / `log_delete` | a deque per log | a Redis stream per log, appended and trimmed in Lua | `sajha_state_logs` (one counter row per log) and `sajha_state_log_events`; an append moves the counter row first, so appenders of one log take turns; a janitor removes expired logs ([Streaming Tools](Streaming%20Tools.md#4-the-stream-event-log)) |
 | publish / subscribe | direct call in-process | Redis pub/sub on `<prefix>chan:*`, one listener thread per process, reconnects | `sajha_state_events` table polled every `state.database.poll_interval_ms` |
 | shared between processes | no | yes | yes (same database) |
 
@@ -55,8 +56,9 @@ Choosing a backend:
 - **redis**: several workers or hosts. Pub/sub latency is effectively zero. It needs a Redis
   server and the optional `redis` package.
 - **database**: several workers on one host with SQLite, or several hosts with PostgreSQL
-  (`db.*`, or `state.database.url`). No extra service is needed. Change notifications arrive
-  one poll interval late.
+  (`db.*`, or `state.database.url`). No extra service is needed. Change notifications, and the
+  wake-ups of stream reads waiting on another worker, arrive up to one poll interval
+  (`state.database.poll_interval_ms`) late.
 
 ### Durable tasks
 
@@ -102,7 +104,7 @@ Every piece of per-process state found in the code, with its classification:
 | `subscriptions/listen` streams and change-bus subscriptions | `sajha/core/change_bus.py`, `sajha/core/mcp_modern.py` | Local, relayed | A stream belongs to one connection. Events are relayed on the `changes` channel (§4.5). |
 | Personal document index (connected-account sources) | `sajha/ai/rag/personal.py` | Local, shared claim | The passages are in a sqlite_vec file on the host (or process memory), so each host syncs for itself. Workers sharing one file take the lease `rag:accounts:sync:<host>:<file>:<owner>:<source>` (§4.7) so one syncs a user's source at a time; when and what each last synced is kept per process. |
 | Workflow trigger claims | `sajha/workflows/service.py` | Shared claim | One-slot claims fire each cron slot (`wf:cron:...`), each change-bus event per trigger (`wf:evclaim:...`) and each file poll (`wf:filepoll:...`) on one worker; the run records themselves are in the database ([Workflows](Workflows.md#4-triggers)). |
-| Stream event logs, state views, subscriptions, watches and source positions | `sajha/streams/service.py`, `sajha/streams/watches.py` | Shared | The ordered log `stream:log:<topic>` (the state store's `log_*` operations, on `memory` and `redis` only; with `database` streams stay off), `stream:sv:*`, `stream:sub:<id>`, `stream:watch:<id>`, `stream:pos:<topic>`, each with a TTL. One worker runs a topic's source under the lease `stream:src:<topic>`; appends wake waiting reads on other workers through the `streams.wake` channel ([Streaming Tools](Streaming%20Tools.md#4-the-stream-event-log)). |
+| Stream event logs, state views, subscriptions, watches and source positions | `sajha/streams/service.py`, `sajha/streams/watches.py` | Shared | The ordered log `stream:log:<topic>` (the state store's `log_*` operations, on every backend), `stream:sv:*`, `stream:sub:<id>`, `stream:watch:<id>`, `stream:pos:<topic>`, each with a TTL. One worker runs a topic's source under the lease `stream:src:<topic>`; appends wake waiting reads on other workers through the `streams.wake` channel ([Streaming Tools](Streaming%20Tools.md#4-the-stream-event-log)). |
 | Rate limits (`auth`, `api`) | `sajha/security.py` (`RateLimiter`) | Shared | Sliding windows `ratelimit:<name>:<key>`. |
 | Policy rate limits and quotas | `sajha/policy/engine.py` | Shared | Sliding windows `policy:rate:<rule>:<scope>` and period counters `policy:quota:<rule>:<scope>:<period>` ([Policy and Audit](Policy%20and%20Audit.md)). |
 | Signed-out tokens | `sajha/auth/revocation.py` | Shared | `auth:revoked:<jti>` until the token would have expired. With `memory`, only the worker that handled the sign-out refuses the token. |
@@ -529,13 +531,28 @@ SAJHA_BENCH_PG_URL=postgresql://user:password@host:5432/postgres \
 server (`--redis`, default `redis://127.0.0.1:6379/14`; skipped when none answers): events appended
 through `StreamService.emit` per second (clip, log, state view, wake-up, watch evaluation) one at a time
 and in batches of 100; `sajha_stream_read` latency in each mode with 8 subscribers on one topic; and the
-time from an append to a waiting read returning. One run (8.20.0; 24 cores, load average about 11,
-5000 events of 500 keys, Redis 8.2 in a local container):
+time from an append to a waiting read returning on the same worker. One run (8.20.0; 24 cores, load
+average about 11, 5000 events of 500 keys, Redis 8.2 in a local container):
 
 | Backend | Ingest, one at a time | Ingest, batches of 100 | Read events p50 / p95 | Read state p50 / p95 | Read digest p50 / p95 | Wake-up p50 / p95 |
 |---|---|---|---|---|---|---|
 | `memory` | 13,600 events/s | 26,500 events/s | 8.8 / 9.7 ms | 3.7 / 6.9 ms | 83 / 120 ms | 1.2 / 2.1 ms |
 | `redis` | 1,000 events/s | 2,000 events/s | 11.8 / 20.2 ms | 10.2 / 16.2 ms | 158 / 239 ms | 5.4 / 7.8 ms |
+
+The `database` backend in a second run (8.22.0; 24 cores, load average about 8.5, the same
+5000 events of 500 keys): SQLite on a file in a temporary directory on a local NVMe disk (the default of
+`--backends database`), and PostgreSQL 16 in a local container (`--database`, the schema file applied to
+an empty schema):
+
+| Backend | Ingest, one at a time | Ingest, batches of 100 | Read events p50 / p95 | Read state p50 / p95 | Read digest p50 / p95 | Wake-up p50 / p95 |
+|---|---|---|---|---|---|---|
+| `database` (SQLite) | 400 events/s | 2,100 events/s | 5.9 / 7.3 ms | 4.6 / 6.0 ms | 65 / 109 ms | 8.6 / 14.2 ms |
+| `database` (PostgreSQL) | 140 events/s | 790 events/s | 10.9 / 24.8 ms | 12.9 / 26.6 ms | 91 / 135 ms | 16.3 / 23.7 ms |
+
+Each append on `database` is a committed transaction, so ingest one at a time is bounded by the
+database's commit rate; a batch is one transaction. The wake-up column is the same worker; a read
+waiting on another worker is woken by the polled event table, up to one
+`state.database.poll_interval_ms` (500 ms by default) later.
 
 A digest reads every retained event since the cursor (here, up to 5000), so it costs more than a
 page of events; the state view's cost grows with the number of keys. The design target, ones to tens
@@ -543,6 +560,7 @@ of events a second per topic, is met with a wide margin.
 
 ```bash
 .venv/bin/python tools/bench/bench_streams.py --events 5000 --readers 8 --json /tmp/sajha-stream-bench.json
+.venv/bin/python tools/bench/bench_streams.py --backends database --database 'postgresql+psycopg2://USER:PASS@HOST/DB'
 ```
 
 ### Federation

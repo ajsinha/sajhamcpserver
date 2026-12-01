@@ -262,36 +262,65 @@ stop when told.
 
 ## 4. The stream event log
 
-The state store gains ordered-log operations (append with a maximum length and a TTL, read
-after a sequence number, bounds, delete), implemented on two backends:
+The state store has ordered-log operations (append with a maximum length, a maximum age and a
+TTL, read after a sequence number, bounds, delete), implemented on every backend:
 
 | `state.backend` | Log | Meaning |
 |---|---|---|
 | `memory` | A bounded deque per topic in the process | One worker. Streams are per process; start-up says so in the log and the Streams overview shows it |
 | `redis` | A Redis stream per topic (`XADD` with an exact `MAXLEN`, entry ids `0-<seq>`, age trimmed in the same Lua script, a sequence counter kept in a hash), with a key expiry | Several workers and hosts |
-| `database` | **Not supported.** | The streaming subsystem stays off (below) |
+| `database` | Two tables: `sajha_state_logs`, one counter row per topic (last sequence number, expiry, maximum age), and `sajha_state_log_events`, the retained events keyed by topic and sequence number | Several workers on one host (SQLite) or several hosts (PostgreSQL); waiting reads on other workers wake up one poll interval late (below) |
 
-The operations are `log_append`, `log_read`, `log_bounds` and `log_delete` on `StateStore`
-(`sajha/core/state/base.py`; `supports_log` says whether a backend has them).
+The operations are `log_append`, `log_append_many`, `log_read`, `log_bounds` and `log_delete` on
+`StateStore` (`sajha/core/state/base.py`; `supports_log` says whether a store has them). They
+answer the same on every backend, which `tests/test_stream_log.py` checks call by call: sequence
+numbers start at 1 and only grow while the log exists, even after trimming; the maximum length is
+exact; an append drops events older than the maximum age, and a read with a maximum age skips them
+even before an append trims them; the whole log, counter included, expires `ttl` seconds after its
+last append, after which the next append starts again at 1 (readers see a `log_reset` gap).
 
-**Why no database log.** By the owner's decision this build adds no table, no schema file
-change and no operator step. A database-backed log is a later item on the
-[Roadmap](Roadmap.md).
+**The database log.** An append is one short transaction on the store's own connection pool. Its
+first statement moves the topic's counter row (`UPDATE sajha_state_logs SET last_seq = last_seq + n`),
+so two workers appending to one topic take turns there: the row lock on PostgreSQL, the database
+write lock on SQLite. In the same transaction it inserts the events (a batch from
+`log_append_many` is one multi-row insert, and events a batch would trim at once are never written)
+and deletes what falls outside the maximum length and age. A missing or expired log is created or
+reset in the same way; a lost race to create it is retried. Reads and bounds are single queries.
+No connection is held between calls or while a read waits.
 
-**Streams on the `database` backend.** When `streams.enabled` is true and `state.backend` is
-`database`:
+**The janitor.** Expired logs and idle logs whose events have aged out are not touched by any append,
+so the database store's expiry sweep (at most every 30 seconds per process, run from state writes and
+log appends, as for expired keys) also tends the logs: it deletes up to 100 expired logs (counter and
+events) and trims up to 100 idle logs by age per pass. Each log is its own transaction that re-checks
+the condition under the counter row's lock, so an append that revives a log always wins. On
+`memory` and `redis` aged events of an idle log stay until the next append (reads already skip
+them); on `database` the janitor may remove them first, which a reader behind them sees as a
+`retention` gap, as it would after the next append.
+
+**Wake-ups one poll interval late.** An append wakes waiting reads on its own worker at once. Other
+workers learn of it through the `streams.wake` channel, which on `database` is the polled
+`sajha_state_events` table: a read waiting on another worker returns up to one
+`state.database.poll_interval_ms` (500 ms by default, at least 50) after the append. A waiting read
+also re-checks the log at least once a second, whatever the channel does.
+
+**Schema.** Both tables are in `db/scripts/<dialect>/schema.sql`. SQLite creates them; on PostgreSQL
+the operator applies them as every schema change ([Database Setup](../getting-started/Database%20Setup.md)).
+
+**When streams stay off.** When `streams.enabled` is true but the state store has no usable log (the
+`database` backend on a database whose schema predates the log tables, for instance a separate
+`state.database.url` database or one started under `db.schema_check: warn`):
 
 - the server starts normally and everything else runs as before;
 - the streaming subsystem does not start: no source runs, no streaming tool and no read, watch
   or SQL tool is registered, so a model is never offered a tool that cannot work;
 - the two discovery tools stay registered and answer with `available: false` and the reason;
-- the warning notice `streams.backend_unsupported` is raised for administrators, naming the
-  key to change (`state.backend: redis`, or `memory` on one worker), and links to the Streams
+- the warning notice `streams.backend_unsupported` is raised for administrators with the reason
+  (the missing tables and the command that applies the schema file), and links to the Streams
   overview, which shows the same reason in place of its tables;
 - `/health` reports the streams state as `unavailable` with the reason.
 
-The same "off with a reason" behaviour applies when streams are enabled on `redis` without a
-cursor secret (section 5).
+The same "off with a reason" behaviour applies when streams are enabled on a shared backend
+(`redis` or `database`) without a cursor secret (section 5).
 
 **Everything expires.** Nothing in the streaming subsystem is kept without a time limit:
 
@@ -305,14 +334,15 @@ cursor secret (section 5).
 | Source leases | the lease TTL, renewed while the holder works |
 | Counters, hints, wake-ups | their window or period |
 
-A Redis restart or a lost process therefore loses retained events, and readers are told so
+A Redis restart or a lost process therefore loses retained events (on `database` they survive both), and readers are told so
 with a gap (section 5), never silently.
 
 **Rate envelope.** The target is agent-rate data: after conflation, ones to tens of events a
 second per topic and hundreds of topics, not a tick plant. The measured envelope (`tools/bench/
 bench_streams.py`) is in [Scaling and State](Scaling%20and%20State.md#streaming-tools) §9: thousands of
-events a second per worker on `redis`, tens of thousands on `memory`, so the design target is met with
-room. On `redis` a batch of events is appended in one pipelined round trip (`log_append_many`).
+events a second per worker on `redis`, tens of thousands on `memory`, hundreds one at a time and
+thousands in batches on `database`, so the design target is met with room. On `redis` a batch of events
+is appended in one pipelined round trip and on `database` in one transaction (`log_append_many`).
 
 **One source per topic.** Exactly one worker runs a topic's source, holding a renewing lease
 (the state store's `lease_claim` and `lease_renew` on `stream:src:<topic>`), as the SAJHA Net
@@ -340,7 +370,7 @@ expire    reaper                idle or maximum lifetime passed: closed with rea
 
 - **Cursor.** Opaque and signed (HMAC, as MRTR state is): topic, sequence number (or
   per-partition offsets for a peek read), owner, issue time. The secret must be the same on
-  every worker; with `redis` and no secret configured, streams stay off with the notice
+  every worker; with `redis` or `database` and no secret configured, streams stay off with the notice
   `streams.cursor_secret_missing`. A tampered, expired or foreign cursor is a tool error.
 - **Start position** is a tagged union: now (the default), earliest retained, a duration back,
   a timestamp, the last N events (`start`: `now`, `earliest`, `{seconds_back}`, `{time}`,
@@ -647,7 +677,8 @@ watches, through the stream tools.
 
 - Not push, except a watch's fire: reading events has the latency of the poll interval or the
   long-poll wait; a fire reaches an A2A agent's webhook (section 6).
-- No event log on the `database` state backend (section 4); `memory` is one worker.
+- `memory` is one worker; on `database` a waiting read on another worker wakes up one poll
+  interval late, and each append is a committed transaction (section 4).
 - Retained events do not survive a Redis restart or, on `memory`, the process.
 - At-least-once, with explicit gaps; no exactly-once.
 - A waiting read holds a worker thread; the caps in section 10 bound it.
@@ -665,10 +696,15 @@ watches, through the stream tools.
 
 ## 14. Tests
 
-- `tests/test_stream_log.py`: the log operations on `memory`, fakeredis and a real Redis
-  (sequence numbers, reads after a sequence, trimming by length and age, whole-log expiry, delete),
-  and no log on `database`.
-- `tests/test_streams.py`, on `memory` and fakeredis: open, read and close; start positions;
+- `tests/test_stream_log.py`: the log operations on `memory`, fakeredis, a real Redis, the
+  `database` backend on SQLite and on PostgreSQL (`SAJHA_TEST_PG_URL`) (sequence numbers, reads
+  after a sequence, trimming by length and age, whole-log expiry and reset, batches, delete, the same
+  answers as `memory` call by call); on `database` also concurrent appenders from several threads
+  getting each sequence number once with the length exact, the janitor (expired logs, idle logs
+  trimmed by age, bounded passes, a revived log kept), no connection left checked out, and a database
+  without the log tables keeping streams off.
+- `tests/test_streams.py`, on `memory`, fakeredis and `database` (SQLite, and PostgreSQL with
+  `SAJHA_TEST_PG_URL`): open, read and close; start positions;
   every mode; filters, order and row caps; byte budgets and clipped events; gaps; forged, foreign
   and expired cursors; another user's handle; revocation mid-stream; access to the wrapped tool;
   per-user limits; disabled modes and topics; long-poll waking and elapsing; one source per topic
@@ -682,8 +718,8 @@ watches, through the stream tools.
 - `tests/test_streams_registry.py`: with streams off every stream config is held back and nothing
   else changes, and a fresh process loading the whole catalog imports no stream service, source or
   tool module and starts no streams thread; a feed added, disabled and removed as one config
-  file; switches holding tools back and admitting them again; only the discovery tools on
-  `database`.
+  file; switches holding tools back and admitting them again; only the discovery tools on a
+  `database` store without the log tables.
 - `tests/test_streams_kafka.py`, against a single-node broker (`SAJHA_TEST_KAFKA`, default
   `localhost:9092`; skipped when none answers): listing and describing within the allowlist,
   streaming with masking, the state view, new messages while reading, and no consumer group of
