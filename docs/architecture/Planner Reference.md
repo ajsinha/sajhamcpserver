@@ -1431,9 +1431,9 @@ A tool that references a planner which fails validation does not load (LLM Tools
 ## 13. Shipped planners
 
 SAJHA ships these files in `config/planners/<name>.yaml`, one subsection each (13.1 to 13.12 and
-13.14 to 13.21). Sections 13.1 to 13.12 are the strategies of LLM Tools 9.4; 13.14 to 13.21 are the
+13.14 to 13.22). Sections 13.1 to 13.12 are the strategies of LLM Tools 9.4; 13.14 to 13.21 are the
 planners of [Quantitative Planners](Quantitative%20Planners.md), whose stage types are registered in
-code. They double as examples. The first four re-express today's Python planners; section
+code; 13.22 is a worked example for streaming tools. They double as examples. The first four re-express today's Python planners; section
 13.13 lists every place where the file form differs from today's behaviour.
 
 ### 13.1 `react`
@@ -2193,6 +2193,72 @@ reference's unit), `align` (`day`), `max_gather` (4). It uses a stage type SAJHA
 
 Alignment, the currency rule and the tolerance: [Quantitative Planners](Quantitative%20Planners.md)
 §3.8.
+
+### 13.22 `streams`
+
+`config/planners/streams.yaml`, built from the stage library only, shows streaming tools
+([Streaming Tools](Streaming%20Tools.md)) used well: `intent` (`match`, no model: a request to be
+told later, "notify me when", "wake me", "keep an eye on" and the like, is `watch`) → for a
+question, `read` (`act` with `tools.deny: [sajha_stream_watch]`, at most `settings.max_reads`, 4,
+rounds; its prompt asks for the cheapest mode that answers: a digest for a summary over a window,
+the state view for the latest value per key, events only when individual events are asked for,
+then `sajha_stream_close`) → `answer`; for a watch, `confirm` (`ask_user`, `kind: confirm`: a watch
+is a standing side effect, so nothing is armed until the caller says yes) → `arm` (`act` limited to
+`sajha_stream_watch`, `sajha_stream_list_sources` and `sajha_stream_describe`, at most
+`settings.max_arm`, 2, rounds) → `answer`, or `declined` (a templated answer) on no. Where the
+client cannot answer the question in the same call, the run ends `stopped_by: needs_input` and
+the caller's next message in the conversation is the reply (section 6.15). Its eval set is
+`config/evals/streams.yaml` ([Tool Quality](Tool%20Quality.md) §5).
+
+```yaml
+# config/planners/streams.yaml
+name: streams
+version: 1.0.0
+description: Reads a live feed the economical way (a digest or the state view first, a few events only when the question needs them, and the stream closed after), and arms a watch only after the caller confirms it, because a watch is a standing side effect.
+use_when: Questions about what is happening now or lately in a streaming tool (a summary of the last minutes, the latest value per key, the newest events), and requests to be told when something happens on a stream.
+settings:
+  max_reads: 4                     # tool rounds while reading a stream
+  max_arm: 2                       # tool rounds while arming a watch
+start: intent
+stages:
+  intent:
+    type: match                    # no model: a request to be told later is a watch
+    rules:
+      - name: watch
+        pattern: "\\b(wake me|notify me|alert me|tell me when|let me know (when|if)|watch for|keep an eye on)\\b"
+    outcomes:
+      watch: { next: confirm }
+      none:  { next: read }
+  read:
+    type: act
+    tools: { deny: ["sajha_stream_watch"] }      # reading never arms anything
+    prompt: { text: "Answer from a streaming tool. Find the feed with sajha_stream_list_sources when you do not know it. Open it in the cheapest mode that answers: mode digest for counts, rates, extremes or a summary over a window; mode state for the latest value per key; mode events only when the question asks for individual events, with a small start such as {last: 20}. Read more with sajha_stream_read only if the first result is not enough, and close the stream with sajha_stream_close when done. Never poll in a loop; quote figures as the tool gives them." }
+    outcomes:
+      called:   { next: read, max_visits: "{{settings.max_reads}}", on_exhausted: answer }
+      answered: { next: answer }
+  confirm:
+    type: ask_user
+    kind: confirm
+    message: "A watch keeps running after this answer: SAJHA watches the stream until the condition holds (or the watch expires) and then notifies you. Arm it?"
+    outcomes:
+      answered:
+        - { next: arm, when: "user_reply == true" }
+        - { next: declined }
+      declined: { next: declined }
+  arm:
+    type: act
+    tools: { allow: ["sajha_stream_watch", "sajha_stream_list_sources", "sajha_stream_describe"] }
+    prompt: { text: "The caller confirmed. Arm one watch with sajha_stream_watch (action create): the streaming tool and its arguments, a condition (on event with a match, or on digest with field, aggregate, window_seconds and match), max_fires 1 unless the caller asked for more, and a ttl_seconds that fits the request. Find the tool with sajha_stream_list_sources first if you need to. Then say what will fire it and how to follow it (the watch id)." }
+    outcomes:
+      called:   { next: arm, max_visits: "{{settings.max_arm}}", on_exhausted: answer }
+      answered: { next: answer }
+  declined:
+    type: answer
+    template: "No watch was armed, as you asked. Ask again when you want one."
+    synthesize: never
+  answer:
+    type: answer
+```
 
 ---
 

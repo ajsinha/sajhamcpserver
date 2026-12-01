@@ -262,7 +262,12 @@ Ask SAJHA (enabled or not): each question's `arguments` are the call (default
 result's `answer`, `text` or `label` (else its JSON), and `expect_tools` to the inner tool calls.
 The shipped example LLM tools have theirs: `config/evals/llm_*.yaml`. The quantitative planners have
 theirs, with `number` checks and tolerances: `config/evals/quant_*.yaml`
-([Quantitative Planners](Quantitative%20Planners.md) §4).
+([Quantitative Planners](Quantitative%20Planners.md) §4). Streaming tools have one too,
+`config/evals/streams.yaml`, for the `streams` planner ([Planner Reference](Planner%20Reference.md)
+§13.22): reading the sources list and a digest of SAJHA's own event feed never arms a watch, and a
+"notify me when" question stops for the caller's confirmation (`expect_stop: needs_input`) with no
+tool called. It runs offline on the mock model, with streaming on (`streams.enabled`; the stream
+tools are held back otherwise).
 
 ```yaml
 name: llm_triage_ticket

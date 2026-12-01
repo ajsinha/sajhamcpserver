@@ -37,6 +37,8 @@ SPEC: Dict[str, Tuple[type, Any, str]] = {
     'sources.pulsar.enabled': (bool, False, 'switch'),
     'sources.federated.enabled': (bool, False, 'switch'),
     'sources.poll.min_interval_seconds': (int, 5, 'min'),
+    'sources.change_feed.enabled': (bool, True, 'switch'),
+    'sources.change_feed.min_interval_seconds': (int, 5, 'min'),
     'sources.lease_ttl_seconds': (int, 30, 'restart'),
     'sources.linger_seconds': (int, 60, 'plain'),
     'modes.events': (bool, True, 'switch'),
@@ -79,7 +81,8 @@ SPEC: Dict[str, Tuple[type, Any, str]] = {
 }
 
 #: smallest value an int key may take (a zero window or limit would make nothing work)
-_FLOOR = {'long_poll.max_wait_ms': 0, 'sources.poll.min_interval_seconds': 1}
+_FLOOR = {'long_poll.max_wait_ms': 0, 'sources.poll.min_interval_seconds': 1,
+          'sources.change_feed.min_interval_seconds': 1}
 
 SETTINGS_CHANNEL = 'streams.settings'
 _REFRESH_SECONDS = 2.0

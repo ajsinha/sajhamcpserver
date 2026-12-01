@@ -11,6 +11,7 @@ are on (``streams.enabled``) and ``streams.studio.enabled`` allows it; otherwise
                                                connections, resources, modes, ceilings
   GET  /api/studio/stream/tools/{name}         a tool to poll: its input properties and output list paths
   GET  /api/studio/stream/topics?connection=   a kafka connection's allowed topics
+  GET  /api/studio/stream/tables?connection=   a SQL connection's allowed tables (a change feed)
   POST /admin/studio/stream/build              {form} -> {config, check, hash, policy}
   POST /admin/studio/stream/deploy             {form, hash, approve} -> written into the folder and loaded
 
@@ -94,6 +95,13 @@ async def stream_topics(request: Request, auth: AuthContext = Depends(STREAM)):
     from sajha.studio import stream_tool_builder as b
     cid = request.query_params.get('connection') or ''
     return await _run(lambda: b.broker_topics(cid, auth))
+
+
+@reads.get('/tables')
+async def stream_tables(request: Request, auth: AuthContext = Depends(STREAM)):
+    from sajha.studio import stream_tool_builder as b
+    cid = request.query_params.get('connection') or ''
+    return await _run(lambda: b.sql_tables(cid, auth))
 
 
 @actions.post('/build')

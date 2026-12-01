@@ -274,16 +274,24 @@ config are `a2a.push.config.set` and `a2a.push.config.delete`), and outcomes are
 `sajha_a2a_push_deliveries_total`. The URL passes the outbound fetch guard when it is set and
 again on each delivery; private addresses are refused too unless
 `a2a.push.allow_private_networks`. Configs are kept per task in the state store, and a caller
-lists, reads and deletes only their own. A retry waiting on a worker that stops is lost. The
-client SDK's `verify_push_notification` checks the token, signature and timestamp
+lists, reads and deletes only their own. With `a2a.push.durable_retries` (on by default) a retry
+is a record in the state store that exactly one worker claims when it is due, so a retry outlives
+the worker that queued it; a worker that stops mid-attempt is replaced after its lease
+(`a2a.push.timeout_seconds` plus 30 s), and the receiver may then see the same `X-Sajha-Delivery`
+twice (at-least-once). The queue is bounded (`a2a.push.queue_max`) and each record expires
+(`a2a.push.queue_ttl_seconds`); the config is read again at each attempt. With durable retries off,
+a retry waiting on a worker that stops is lost. The client SDK's `verify_push_notification` checks the token, signature and timestamp
 ([Client SDK Guide](../clients/Client%20SDK%20Guide.md#8-a2a-client-a2aclient)).
 
 **Watches.** A message that runs `sajha_stream_watch` (`action: create`) binds the watch to the
-task: the task stays `working` until the watch first fires, then gets an artifact named
-`watch fire` with the fire record and completes, and the push and stream events go out. A watch
-that expires first completes the task with `fired: false`, and one deleted another way cancels
-it, both when the task is next read (`tasks/get`, `tasks/resubscribe`); `tasks/cancel` deletes
-the watch
+task. With `a2a.watches.fire_mode: first` (the default) the task stays `working` until the watch
+first fires, then gets an artifact named `watch fire` with the fire record and completes, and the
+push and stream events go out. With `each`, every fire adds an artifact (`watch-<id>-fire-<n>`)
+with an `artifact-update` event, a non-final `status-update` and a push of the `working` Task; the
+fire that reaches `max_fires` completes the task, and an expiry completes it with the number of
+fires. A watch that expires first completes the task (`fired: false` when it never fired), and
+one deleted another way cancels it, both when the task is next read (`tasks/get`,
+`tasks/resubscribe`) or an event reaches the expired watch; `tasks/cancel` deletes the watch
 ([Streaming Tools](../architecture/Streaming%20Tools.md#6-watches)).
 
 ```bash
@@ -721,9 +729,10 @@ second approval is pending, with `approval_id`) or 500 (written but did not load
 
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
-| GET | `/api/studio/stream/options` | studio:stream | Source kinds from the source registry (each with its `form`, or null, `event_fields`, whether it is switched on), tools the caller may poll, kafka connections, approved proxied resources, modes, aggregates, retention ceilings, topic switches, the streams gate state. |
+| GET | `/api/studio/stream/options` | studio:stream | Source kinds from the source registry (each with its `form`, or null, `event_fields`, whether it is switched on), tools the caller may poll, kafka connections, SQL connections (`sql_connections`, for a change feed), approved proxied resources, modes, aggregates, retention ceilings, topic switches, the streams gate state. |
 | GET | `/api/studio/stream/tools/{name}` | studio:stream | A tool to poll: its input schema and the list paths and item fields of its output schema. |
 | GET | `/api/studio/stream/topics?connection=<id>` | studio:stream | The topics of a kafka connection its allowlist lets through, from the broker, or the names the allowlist spells out when the broker does not answer. |
+| GET | `/api/studio/stream/tables?connection=<id>` | studio:stream | The tables a SQL connection's allowlist lets through (a change feed's table picker); the connection must be one the caller may describe (`<id>__describe_table`). |
 | POST | `/admin/studio/stream/build` | studio:stream | `{form}` → `{config, check, hash, policy}`: the generated config, its check (`errors` and `warnings` as `{field, message}`, `lint`, `held`, `valid`), the hash a deploy must name and the policy preview. Writes nothing. |
 | POST | `/admin/studio/stream/deploy` | studio:stream | `{form, hash, approve: true}`: rebuild and check, then the policy engine's `studio.deploy` (`kind: stream`); write `config/tools/[<folder>/]<name>.json` and load it; an administrator's `enable_topic` / `materialized` also save the topic record. |
 

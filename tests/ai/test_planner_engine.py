@@ -84,7 +84,7 @@ def test_every_strategy_ships():
     assert set(SHIPPED) == {"react", "plan_execute", "rewoo", "reflect", "verify_then_answer", "self_consistency",
                             "branch_and_judge", "map_reduce", "router", "recipes", "human_in_the_loop", "auto",
                             "optimize", "code_act", "data_analyst", "research_writer", "calc_graph",
-                            "estimate_then_compute", "scenario", "reconcile"}
+                            "estimate_then_compute", "scenario", "reconcile", "streams"}
 
 
 @pytest.mark.parametrize("name", SHIPPED)

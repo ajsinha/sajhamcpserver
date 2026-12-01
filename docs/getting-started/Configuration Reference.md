@@ -320,6 +320,11 @@ through `_get`, so `SAJHA_A2A_*` overrides apply without a restart.
 | `a2a.push.max_configs_per_task` | `5` (min 1) | Push notification configs one task may hold. | `sajha/a2a/push.py` |
 | `a2a.push.workers` | `4` (min 1) | Delivery threads per process (read when the pool is first used). | `sajha/a2a/push.py` |
 | `a2a.push.allow_private_networks` | `false` | Allows webhook URLs on private addresses. Loopback, link-local, cloud metadata and reserved addresses stay refused (the outbound fetch guard, `tools.outbound.*`); a host in `tools.outbound.exempt_hosts` is always allowed. | `sajha/a2a/push.py` |
+| `a2a.push.durable_retries` | `true` | A retry is a record in the state store (`a2a:pushq:<delivery id>`) that one worker claims when it is due, so it survives the worker that queued it (several workers need `state.backend` `redis` or `database`). `false`: a retry waits on its delivery thread and is lost if that worker stops. | `sajha/a2a/push.py` |
+| `a2a.push.queue_max` | `1000` (min 1) | Queued retries at most, across workers; past it a retry is dropped and counted `failed`. | `sajha/a2a/push.py` |
+| `a2a.push.queue_ttl_seconds` | `86400` (min 60) | A queued retry expires after this. | `sajha/a2a/push.py` |
+| `a2a.push.sweep_seconds` | `1` (min 0.2) | How often each worker's sweeper looks for due retries (the sweeper starts at start-up when push and durable retries are on). | `sajha/a2a/push.py` |
+| `a2a.watches.fire_mode` | `first` | How fires of a stream watch armed through `/a2a` reach its task: `first` completes the task at the first fire; `each` keeps it `working`, adds every fire as an artifact (an `artifact-update` event and a push) and completes it at `max_fires` or when the watch expires. Read when a watch is armed and kept on the watch. | `sajha/a2a/watches.py` |
 
 ## config
 
@@ -1068,6 +1073,8 @@ configuration ceiling). Streams need `state.backend` `memory` (one worker) or `r
 | `streams.sources.pulsar.enabled` | `false` | switch (off at runtime) | Reserved for the Pulsar kind (planned). |
 | `streams.sources.federated.enabled` | `false` | switch (off at runtime) | The `federated` source kind (a proxied MCP server's resource; needs `federation.enabled`). |
 | `streams.sources.poll.min_interval_seconds` | `5` | min (raise at runtime) | The shortest interval a poll source may use, whatever its config says. |
+| `streams.sources.change_feed.enabled` | `true` | switch (off at runtime) | The `change_feed` source kind (a SQL connection's table, polled by a high-water-mark column; [Data Connectors](../architecture/Data%20Connectors.md) §8A). |
+| `streams.sources.change_feed.min_interval_seconds` | `5` | min (raise at runtime) | The shortest interval a change feed may poll at, whatever its config says. |
 | `streams.sources.lease_ttl_seconds` | `30` | restart | Source lease TTL: another worker takes a topic's source over within this long after its holder stops. |
 | `streams.sources.linger_seconds` | `60` | live | A source keeps running this long after its topic was last used. |
 | `streams.modes.events` | `true` | switch (off at runtime) | Raw events mode. |

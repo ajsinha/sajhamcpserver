@@ -352,9 +352,21 @@ a2a:
     timeout_seconds: 10          # per attempt
     max_configs_per_task: 5
     workers: 4                   # delivery threads per process
+    # a retry is a record in the state store, claimed by one worker when due, so it survives the
+    # worker that queued it (several workers need state.backend redis or database). false: a retry
+    # waits on its delivery thread and is lost if that worker stops
+    durable_retries: true
+    queue_max: 1000              # queued retries at most (all workers); past it a retry is dropped
+    queue_ttl_seconds: 86400     # a queued retry expires after this
+    sweep_seconds: 1             # how often each worker looks for due retries
     # URLs pass the outbound fetch guard (tools.outbound.*); private addresses are
     # refused as well unless this is true (or the host is in tools.outbound.exempt_hosts)
     allow_private_networks: false
+  # A stream watch armed through /a2a (sajha_stream_watch). first: the task completes at the watch's
+  # first fire (one artifact). each: the task stays working and every fire is an artifact-update (and
+  # a push), until max_fires, the watch's TTL or tasks/cancel completes or ends it. Read when armed.
+  watches:
+    fire_mode: first
 
 # ── Config Paths ─────────────────────────────────────────────────────────────
 
@@ -942,6 +954,7 @@ streams:
     kafka: {enabled: false}        # Kafka connections in Data Connectors (pip install confluent-kafka)
     pulsar: {enabled: false}
     federated: {enabled: false}
+    change_feed: {enabled: true, min_interval_seconds: 5}   # a SQL connection's table, by high-water mark
     lease_ttl_seconds: 30          # one worker runs each topic's source [restart]
     linger_seconds: 60             # keep a source this long after its last reader
   modes: {events: true, digest: true, state: true}

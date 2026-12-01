@@ -32,7 +32,7 @@ from sajha.connectors.model import Connection, View
 logger = logging.getLogger(__name__)
 
 __all__ = ['ConnectorError', 'DriverMissing', 'QueryTimeout', 'list_tables', 'describe_table', 'query',
-           'run_view', 'session', 'view_args', 'view_input_schema']
+           'run_view', 'session', 'view_args', 'view_input_schema', 'change_feed']
 
 
 # ── metrics ─────────────────────────────────────────────────────────────
@@ -674,6 +674,114 @@ def run_view(conn: Connection, name: str, args: Dict[str, Any], tool: str = '') 
         out['view'] = view.name
         return out
     return _timed(conn, 'view', tool, run, {'view': view.name, 'arguments': sorted((args or {}).keys())})
+
+
+# ── change feed (a table or query as a stream; sajha/streams/sources/change_feed.py) ──────
+
+def _feed_where(drv, wm: str, key: Optional[str], after: Any, after_key: Any) -> Tuple[str, Dict[str, Any]]:
+    """The keyset condition "after the high-water mark": ``wm > :hwm`` (or, with a key, ``wm > :hwm OR
+    (wm = :hwm AND key > :hkey)``, so rows sharing one watermark value are never skipped)."""
+    if after is None:
+        return '', {}
+    w = drv.quote(wm) if not wm.startswith('cf.') else 'cf.' + drv.quote(wm[3:])
+    if key and after_key is not None:
+        k = drv.quote(key) if not key.startswith('cf.') else 'cf.' + drv.quote(key[3:])
+        return f' WHERE ({w} > :cf_hwm OR ({w} = :cf_hwm2 AND {k} > :cf_hkey))', \
+            {'cf_hwm': after, 'cf_hwm2': after, 'cf_hkey': after_key}
+    return f' WHERE {w} > :cf_hwm', {'cf_hwm': after}
+
+
+def change_feed(conn: Connection, *, watermark: str, key: Optional[str] = None, table: Optional[str] = None,
+                query_sql: Optional[str] = None, columns: Optional[List[str]] = None, after: Any = None,
+                after_key: Any = None, limit: int = 200, latest: bool = False, tool: str = '') -> Dict[str, Any]:
+    """Rows of ``table`` (or of the read-only ``query_sql``) past the high-water mark ``after`` (and
+    ``after_key``), ordered by ``watermark`` then ``key``, at most ``limit`` (and the connection's caps).
+    With ``latest`` only the newest row's watermark and key are returned (where "start now" begins).
+
+    The same path as the generated tools: the allowlist, the read-only statement guard, the
+    connection's row, byte and time caps and its masking; the watermark and key columns may not be
+    masked (their values order and identify rows). Never writes, never creates anything."""
+    _require_sql(conn)
+    if not conn.tool_enabled('stream'):
+        raise ConnectorError(f'streams are turned off for {conn.id} (its "stream" tool switch)')
+    if bool(table) == bool(query_sql):
+        raise ConnectorError('a change feed reads either a table or a query')
+    if query_sql and not conn.tool_enabled('query'):
+        raise ConnectorError(f'SQL is turned off for {conn.id} (its "query" tool switch); feed a table instead')
+    drv = get_driver(conn.kind)
+    dialect = guard.DIALECTS.get(conn.kind, '')
+    cap = max(1, min(int(limit or 1), conn.max_rows))
+
+    def run():
+        allowed, _ = allowed_tables(conn)
+        resolve = resolver(conn, allowed)
+        if table:
+            schema, name = resolve_table(conn, table, allowed)
+            tables = [(schema, name)]
+            cmap = _column_map(table_detail(conn, schema, name))
+            names = {}
+            for role, c in (('watermark', watermark), ('key', key)):
+                if not c:
+                    continue
+                col = cmap.get(str(c).lower())
+                if col is None:
+                    raise ConnectorError(f'{role} column {c} is not in {schema}.{name}')
+                if conn.mask_rules_for(col['name'], tables) is not None:
+                    raise ConnectorError(f'{role} column {c} is masked on {conn.id}; it cannot order or identify rows')
+                names[role] = col['name']
+            if columns:
+                picked = []
+                for c in columns:
+                    col = cmap.get(str(c).lower())
+                    if col is None:
+                        raise ConnectorError(f'column {c} is not in {schema}.{name}')
+                    picked.append(col['name'])
+                for c in names.values():
+                    if c not in picked:
+                        picked.append(c)
+            else:
+                picked = [c['name'] for c in cmap.values()]
+            visible = [c for c in picked if not ((r := conn.mask_rules_for(c, tables)) and r.mode == 'hide')]
+            wm, k = names['watermark'], names.get('key')
+            source = drv.qualified(schema, name)
+            select = ', '.join(drv.quote(c) for c in visible)
+        else:
+            inner = sqltext.strip_trailing_semicolons(str(query_sql), dialect)
+            checked_inner = guard.check(inner, conn, resolve)
+            tables = checked_inner.tables
+            for role, c in (('watermark', watermark), ('key', key)):
+                if c and conn.mask_rules_for(str(c), tables) is not None:
+                    raise ConnectorError(f'{role} column {c} is masked on {conn.id}; it cannot order or identify rows')
+            wm, k = 'cf.' + str(watermark), ('cf.' + str(key)) if key else None
+            source = f'({inner}) cf'
+            select = 'cf.*'
+        qw = drv.quote(wm) if not wm.startswith('cf.') else 'cf.' + drv.quote(wm[3:])
+        qk = (drv.quote(k) if not k.startswith('cf.') else 'cf.' + drv.quote(k[3:])) if k else None
+        if latest:
+            where, params = '', {}
+            order = f'{qw} DESC' + (f', {qk} DESC' if qk else '')
+            n = 1
+        else:
+            where, params = _feed_where(drv, wm, k, after, after_key)
+            order = qw + (f', {qk}' if qk else '')
+            n = cap
+        top = f'TOP ({n + 1}) ' if drv.limit_style == 'top' else ''
+        sql = f'SELECT {top}{select} FROM {source}{where} ORDER BY {order}'
+        if drv.limit_style == 'fetch':
+            sql += f' FETCH FIRST {n + 1} ROWS ONLY'
+        elif drv.limit_style == 'limit':
+            sql += f' LIMIT {n + 1}'
+        checked = guard.check(sql, conn, resolve)
+        text, bound = sqltext.bind_params(checked.sql, params, drv.paramstyle, dialect)
+        with session(conn) as (d, dbc, state):
+            d.extra_check(dbc, text)
+            res = _execute(conn, d, dbc, state, text, bound, n, conn.max_bytes)
+        out = _finish(conn, res, checked.tables if not table else tables)
+        out['watermark'] = wm[3:] if wm.startswith('cf.') else wm
+        out['key'] = (k[3:] if k.startswith('cf.') else k) if k else None
+        return out
+    return _timed(conn, 'change_feed', tool, run, {'table': table or '', 'watermark': watermark,
+                                                   'after': str(after)[:100] if after is not None else None})
 
 
 # ── test / introspection for the admin page ─────────────────────────────

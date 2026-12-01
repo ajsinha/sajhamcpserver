@@ -4,7 +4,7 @@ Copyright All rights Reserved 2025-2030, Ashutosh Sinha, Email: ajsinha@gmail.co
 
 A source kind is a :class:`~sajha.streams.sources.base.StreamSource` subclass registered under
 its kind name with :func:`register_source_kind`. The built-in kinds (``internal``, ``poll``,
-``kafka``) register through that same call when their modules are imported; core keeps no list of
+``kafka``, ``federated``, ``change_feed``) register through that same call when their modules are imported; core keeps no list of
 kinds to edit. A third party adds a kind either by naming its class in a streaming tool's
 ``stream.source.implementation`` (a dotted path resolved with importlib, as a tool's
 ``implementation`` is) or by shipping a plugin whose Python files call
@@ -29,7 +29,8 @@ _builtins_loaded = False
 
 #: modules whose import registers the built-in kinds (each calls register_source_kind)
 _BUILTIN_MODULES = ('sajha.streams.sources.internal', 'sajha.streams.sources.poll',
-                    'sajha.streams.sources.kafka', 'sajha.streams.sources.federated')
+                    'sajha.streams.sources.kafka', 'sajha.streams.sources.federated',
+                    'sajha.streams.sources.change_feed')
 
 
 def register_source_kind(kind: str, cls: Type[StreamSource]) -> None:

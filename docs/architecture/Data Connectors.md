@@ -302,6 +302,45 @@ checked against the catalog (when the view is saved and again on each call) and 
 driver; every value is a bound parameter. A view tool needs no SQL from the caller, so it suits
 a connection with `"query": false`, and suits policies that constrain arguments.
 
+### 8A. Change feed: a table as a stream
+
+A streaming tool whose source kind is `change_feed` ([Streaming Tools](Streaming%20Tools.md),
+"Source kinds") turns a table of a SQL connection into a stream of its new and changed rows. It
+needs no tool of its own on the connection: the streaming tool's config names the connection
+(`config/tools/...`, or MCP Studio's Stream creator at `/studio/stream`, which offers the SQL
+connections the author may describe and their allowed tables):
+
+```json
+"stream": {"source": {"type": "change_feed", "connection": "shop", "table": "public.orders",
+                      "watermark": "updated_at", "key": "id", "interval_seconds": 30, "start": "now"},
+           "key_field": "$.id", "modes": ["state", "digest", "events"], ...}
+```
+
+* **The high-water mark.** `watermark` is a column that only grows: an auto-increment id (sees
+  inserts) or an updated-at timestamp set on every change (sees inserts and updates). Each poll is
+  `SELECT <columns> FROM <table> WHERE <watermark> > :hwm ORDER BY <watermark>, <key>` capped at
+  `batch` rows (default 200, at most the connection's `max_rows`). With a `key` the condition is
+  keyset-style, `<watermark> > :hwm OR (<watermark> = :hwm AND <key> > :hkey)`, so rows sharing one
+  watermark value across a batch boundary are not skipped. A full batch is followed by the next poll
+  at once; otherwise the source waits `interval_seconds` (never less than
+  `streams.sources.change_feed.min_interval_seconds`). `start: now` (the default) begins after the
+  newest row; `beginning` reads the whole table first, batch by batch.
+* **The same path as the generated tools** (`sajha/connectors/engine.py` `change_feed`): the table
+  must pass the allowlist, the generated statement passes the statement guard (section 5), the row,
+  byte and time caps apply (section 6), masking applies (section 7; a hidden column is left out, and
+  the watermark and key columns may not be masked, since their values order and identify rows), and
+  every poll is audited and counted as operation `change_feed`. `query` instead of `table` feeds one
+  read-only `SELECT` (wrapped as a derived table; needs the connection's `query` switch on); its
+  watermark and key are columns of its result.
+* **Read-only.** No triggers, no DDL, no writes, no replication slot: deletes are not seen (a
+  soft-delete column is, as a changed row), and a row updated twice between polls arrives once, in
+  its latest form.
+* **Resuming.** The mark (`hwm`, `hkey`) is the source's position, kept by the stream service in
+  the state store, so the worker that takes the topic's source lease next resumes where the last
+  one stopped, without replaying.
+* **Switches.** `streams.sources.change_feed.enabled` for every connection; a connection's
+  `"tools": {"stream": false}` refuses its change feeds.
+
 ---
 
 ## 9. Vector databases and search engines
@@ -433,6 +472,8 @@ API Import. The catalog and the pools are per process.
 * Snowflake, BigQuery and Databricks are tested with mocked DB-API connections; PostgreSQL,
   MySQL, SQLite and DuckDB against real databases; Kafka against a single-node broker when one
   answers (`tests/test_streams_kafka.py`).
+* A change feed (section 8A) sees only what moves its high-water mark: no deletes, and no change
+  that leaves the watermark column alone.
 * Broker connections read only: no produce to a topic and no broker administration. Pulsar is not a
   kind yet ([Streaming Tools](Streaming%20Tools.md) section 8).
 
