@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **Status: every wave up to 16 is done or dropped; wave 17 (streaming tools, section 7d) is in progress (8.16.0 and 8.17.0). Waves 1 to 7 done (between waves, 8.3.0 shipped qlrisk and tool domains, and 8.5.0 the outbound fetch guard); wave 8 done in its wrap-up scope (8.8.0 to 8.11.0); waves 9 to 14 and 16 done (8.12.0 to 8.15.0, section 7c); wave 15 dropped by the owner. What is still open is on the [Roadmap](Roadmap.md)** (the Status column of
+> **Status: every wave up to 16 is done or dropped; wave 17 (streaming tools, section 7d) is done (8.16.0 to 8.22.0; the polled market feed and Pulsar parked by the owner). Waves 1 to 7 done (between waves, 8.3.0 shipped qlrisk and tool domains, and 8.5.0 the outbound fetch guard); wave 8 done in its wrap-up scope (8.8.0 to 8.11.0); waves 9 to 14 and 16 done (8.12.0 to 8.15.0, section 7c); wave 15 dropped by the owner. What is still open is on the [Roadmap](Roadmap.md)** (the Status column of
 > section 2 is the per-wave record). This is the build order for the two features,
 > [LLM Tools](LLM%20Tools.md) (with the [Planner Reference](Planner%20Reference.md)) and
 > [SAJHA Net](SAJHA%20Net.md) (with the [SAJHA Net Protocol](../protocol/SAJHA%20Net%20Protocol.md)),
@@ -77,7 +77,7 @@ streams, what each phase waits for, and its status.
 | 14 | 8.14.0 | Quantitative planners finished | Figure lineage on the Ask page and the `x-sajha-unit` output-schema keyword (L60); report delivery, the Studio Report creator, more flagships and PNG charts were descoped by the owner (2026-10-11) | 13 | done (8.14.0) |
 | 15 | — | Business intelligence finished | Descoped by the owner (2026-10-11): an MCP server is not a BI product; the shipped metric tools stay | — | dropped |
 | 16 | 8.15.0 | Open data P2 and P3 | CFTC, Eurostat and OECD, the statistics offices, BLS, BEA and EIA (L32–L35); hazards, research, news events, public spending (L36–L39), each source's terms checked again first | 15 | done (8.15.0): P2 built (cftc, eurostat, oecd, ons, statcan, abs, bls, bea, eia); P3 built (hazards without GDACS, research, gdelt without TV, us_spending) |
-| 17 | 8.16.0, 8.17.0 | Streaming tools | Realtime feeds as governed tools ([Streaming Tools](Streaming%20Tools.md), Roadmap L61): a recipe for proxying streaming vendors' MCP servers under policy; a bounded event log on the `memory` and `redis` state backends, cursor reads, Kafka as a connection kind; the state view, digests, per-event governance and the Streams console pages; watches and hints; SQL over a window, Pulsar, federated feeds, Ask SAJHA | 16 | in progress: 8.16.0 and 8.17.0 (section 7d) |
+| 17 | 8.16.0 to 8.22.0 | Streaming tools | Realtime feeds as governed tools ([Streaming Tools](Streaming%20Tools.md), Roadmap L61): a recipe for proxying streaming vendors' MCP servers under policy; a bounded event log on the `memory` and `redis` state backends, cursor reads, Kafka as a connection kind; the state view, digests, per-event governance and the Streams console pages; watches and hints; SQL over a window, brokers and message formats, federated feeds, streams across SAJHA Net, Ask SAJHA | 16 | done: 8.16.0 to 8.22.0 (section 7d); the polled market feed and Pulsar parked |
 Wave 4 is a major version because it adds a new table (`sajhanet_api_keys`), new columns on
 `api_keys` and a new signed protocol surface; operators must apply schema changes on PostgreSQL by
 hand, as for every schema change.
@@ -339,17 +339,17 @@ parts of L1, L6, L7 and L11 to L14 that were not built stay on the [Roadmap](Roa
 
 ## 7d. Wave 17: streaming tools
 
-**Status: in progress; 8.16.0 to 8.20.0 shipped phases 17.0 to 17.4 in the scope the table states; the rest is open.** Owner decision, 2026-11-30: build the design in
+**Status: done; 8.16.0 to 8.22.0 shipped phases 17.0 to 17.5 in the scope the table states. Parked by the owner (2026-12-01) for the future: the polled market feed, Pulsar and every other broker.** Owner decision, 2026-11-30: build the design in
 [Streaming Tools](Streaming%20Tools.md) (Roadmap L61). The phases are ordered so that the parts no
 other streaming MCP server offers come first: governance over a vendor's own server, then a
 non-mutating Kafka read with a returned cursor, then current state and digests, then watches. It
-shipped as 8.16.0 and 8.17.0 so far; each release ends with the combined gate of section 9, a drill and a tag. Everything lands
+shipped as 8.16.0 to 8.22.0; each release ends with the combined gate of section 9, a drill and a tag. Everything lands
 behind `streams.enabled` (off by default) and its per-feature switches, so nothing half-built is on.
 
-**Decisions that shape it.** The event log is on the `memory` and `redis` state backends only: no
-table, no schema file change, no operator step (a database log is Roadmap L62). Everything the
-subsystem keeps has a TTL. With `state.backend: database` the subsystem stays off, raises a system
-notice saying why, and the rest of SAJHA runs normally. Every feature has a configuration switch.
+**Decisions that shape it.** The event log was first on the `memory` and `redis` state backends only: no
+table, no schema file change, no operator step; the database log (Roadmap L62) followed in 8.22.0, with
+two tables the operator applies on PostgreSQL. Everything the subsystem keeps has a TTL. Without a usable
+log the subsystem stays off, raises a system notice saying why, and the rest of SAJHA runs normally. Every feature has a configuration switch.
 The console manages topics, subscriptions, watches and the switches.
 
 | Phase | Streams, in parallel | Depends on | Status |
@@ -357,9 +357,9 @@ The console manages topics, subscriptions, watches and the switches.
 | 17.0 | A a tested recipe, policy pack and tutorial for proxying streaming vendors' MCP servers through Federation (redaction, approval for tools that are not read-only, audit, quotas) ‖ B the design reviewed against the code once more, glossary terms, the settings module and the "off with a reason" behaviour | wave 16 | done: B in 8.16.0, A (the vendor-server recipe) in 8.17.0 |
 | 17.1 | A state-store log operations on `memory` and `redis`, TTLs on everything ‖ B the streams package: model, signed cursor, service, source lease, the source base class and its registry keyed by kind, the internal and poll sources registered through it ‖ C one generic streaming tool class loaded by the tools registry from config files, and the shared tools as ordinary tool configs (read, close, list, list sources, describe), start positions, stop reasons, byte budgets, pipeline exemptions, lint ‖ D the `kafka` connection kind in Data Connectors: peek reads, registry decoding, masking per event; the first streaming tools | 17.0 | done (8.16.0; Schema Registry decoding of Avro and JSON Schema in 8.17.0; the `stream-config` lint rule and conflation in 8.18.0) |
 | 17.2 | A materialized topics, the state view, digests, filters ‖ B the policy `stream` obligation, lifetime approval, read-time re-check, audit records and the transcript digest ‖ C metrics, spans, notices; the Streams console pages (overview, topics, subscriptions, settings) and the broker kinds on the Data Connectors page ‖ D long-poll with its caps on every transport; the benchmark | 17.1 | done (8.16.0), the policy `stream` obligation in 8.17.0; stream metric families and the `streams.lag` notice in 8.18.0; the benchmark (`tools/bench/bench_streams.py`) in 8.20.0. Lifetime approval holds by construction (approval is asked at open; reads run the shared read tool) |
-| 17.3 | A stream and watch resources, hints on both eras ‖ B watches, their conditions, the task that follows a watch record, the Watches page ‖ C workflow hand-off, the polled market feed ‖ D client SDK helpers and the CLI | 17.2 | B and C done (8.16.0): watches with event and digest conditions, the Watches page, workflow hand-off, hints on the change bus; the watch as an MCP task in 8.17.0; A, readable stream and watch resources, in 8.18.0; SDK helpers and the CLI in 8.20.0; open: the polled market feed (provider terms to re-verify) |
-| 17.4 | A SQL over a window, with its security review ‖ B the `pulsar` connection kind, Protobuf decoding ‖ C the federated resource source and the connector change feed ‖ D Ask SAJHA defaults, a planner example, evals; the documentation pass; stretch: a no-code path (a Studio creator or a Describe draft that writes a streaming tool config) | 17.3 | A, C (the federated source) and D (model-sized results; the documentation) done in 8.20.0; open: B (moved by the owner, 2026-11-30, into one batch: the broker abstraction, Kafka and ActiveMQ, and message formats, Roadmap L65 to L67; Pulsar later), the connector change feed, an Ask SAJHA planner example and evals (deferred by the owner, 2026-11-30); the no-code stretch done in 8.21.0 (the Stream creator in MCP Studio) |
-| 17.5 | Combined gate, release, drill | 17.4 | planned |
+| 17.3 | A stream and watch resources, hints on both eras ‖ B watches, their conditions, the task that follows a watch record, the Watches page ‖ C workflow hand-off, the polled market feed ‖ D client SDK helpers and the CLI | 17.2 | B and C done (8.16.0): watches with event and digest conditions, the Watches page, workflow hand-off, hints on the change bus; the watch as an MCP task in 8.17.0; A, readable stream and watch resources, in 8.18.0; SDK helpers and the CLI in 8.20.0; the polled market feed parked by the owner (2026-12-01) |
+| 17.4 | A SQL over a window, with its security review ‖ B brokers and message formats (replacing the `pulsar` connection kind and Protobuf decoding, by the owner's decision of 2026-11-30): the broker abstraction, Kafka completed, ActiveMQ, JSON and Protobuf ‖ C the federated resource source and the connector change feed ‖ D Ask SAJHA defaults, a planner example, evals; the documentation pass; stretch: a no-code path (a Studio creator or a Describe draft that writes a streaming tool config) | 17.3 | done: A, C (the federated source) and D (model-sized results; the documentation) in 8.20.0; the no-code stretch (the Stream creator) in 8.21.0; B (Roadmap L65 to L67), the connector change feed and the `streams` planner with its evals in 8.22.0, with the follow-ups L62 (database log), L63 (streams across SAJHA Net) and the rest of L64. Pulsar and other brokers parked by the owner (2026-12-01) |
+| 17.5 | Combined gate, release, drill | 17.4 | done (8.22.0) |
 
 **Definition of done, every phase.** Besides the gates of section 9:
 
@@ -456,7 +456,7 @@ the System Notices design, and every open Roadmap item appears exactly once in t
 | SAJHA Net new-code items 1–13 ([SAJHA Net design note, "new code this design needs"](../archive/SAJHA%20Net%20Design%20Note.md)) | 1, 3, 4, 7, 10, 11: wave 1; 2, 5, 6, 9, 12, 13: wave 4; 8: wave 5 |
 | Roadmap Now (N2–N5) | wave 1 |
 | Roadmap Next (X2–X17) | X4, X17: wave 1; X7 (closed), X8, X9: wave 2; X2, X15: wave 3; X5, X6: wave 5; X3: wave 7; the rest of X7 and X9, and X12: wave 9; X11, X13, X14: wave 10; X8, X10: wave 11; X16: dropped |
-| Roadmap Later (L1–L64) | L16 (SAJHA Net): waves 4–5, finished in wave 12; L17: wave 6; L18: wave 7; L21–L59: wave 8 (L32–L39: wave 16); L60: wave 14; L2–L4, L20: wave 9; L1, L10: wave 10; L5–L7, L9, L11, L12: wave 11; L14, L15, L19: wave 12; L61: wave 17; L13 and L62–L64 (streaming follow-ups): not placed |
+| Roadmap Later (L1–L67) | L16 (SAJHA Net): waves 4–5, finished in wave 12; L17: wave 6; L18: wave 7; L21–L59: wave 8 (L32–L39: wave 16); L60: wave 14; L2–L4, L20: wave 9; L1, L10: wave 10; L5–L7, L9, L11, L12: wave 11; L14, L15, L19: wave 12; L61, L62–L67: wave 17; L13: not placed |
 | System Notices | wave 1 (service, console, first sources); its later sources with the waves that add them (LLM tools: 2; SAJHA Net: 4) |
 
 ---

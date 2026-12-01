@@ -1,20 +1,20 @@
 # SAJHA MCP Server — Streaming Tools
 
-> **Status: built in 8.16.0 to 8.20.0.** The event log on `memory` and `redis`, cursor reads,
-> the state view, window digests, conflation, SQL over a window, watches with workflow hand-off
-> (and as MCP tasks), readable stream and watch resources, the `internal`, `poll`, `kafka` and
-> `federated` sources with Schema Registry decoding, Kafka and ActiveMQ as Data Connectors kinds, the policy
-> `stream` obligation, model-sized results, stream metrics, notices and lint, the recipe for
-> proxying streaming vendors' MCP servers, SDK and CLI helpers, a measured rate envelope, a switch
-> for every feature and the Streams console pages are built, and so are the broker abstraction, the
-> decoder registry with JSON hardened and Protobuf, Kafka completed, and ActiveMQ Classic and Artemis
-> beside it (section 16). Each section says which parts are planned. Streams across SAJHA Net are built
-> ([Roadmap](Roadmap.md) L63), off by default (section 15). Keys are in the
+> **Status: built in 8.16.0 to 8.22.0.** The event log on `memory`, `redis` and `database`, cursor
+> reads, the state view, window digests, conflation, SQL over a window, watches with workflow hand-off
+> (and as MCP and A2A tasks), readable stream and watch resources, the `internal`, `poll`, `kafka`,
+> `activemq`, `federated` and `change_feed` sources, the broker abstraction and the decoder registry
+> (Avro and JSON Schema through the Schema Registry, JSON, Protobuf; section 16), the policy `stream`
+> obligation, model-sized results, stream metrics, notices and lint, the recipe for proxying streaming
+> vendors' MCP servers, SDK and CLI helpers, a measured rate envelope, the Stream creator, a `streams`
+> planner with evals, streams across SAJHA Net (off by default; section 15), a switch for every feature
+> and the Streams console pages. Each section names what is not built. Parked by the owner
+> (2026-12-01): the polled market feed, Pulsar and other brokers. Keys are in the
 > [Configuration Reference](../getting-started/Configuration%20Reference.md#streaming-tools), routes
 > in the [API Reference](../protocol/API%20Reference.md), pages in [Architecture](Architecture.md)
 > section 10. A walk-through is [Tutorial 55](../tutorials/TUTORIAL_55_streaming_tools.md).
 
-This document owns the topic: how SAJHA offers realtime feeds (a Kafka or Pulsar topic, a
+This document owns the topic: how SAJHA offers realtime feeds (a Kafka topic or ActiveMQ destination, a
 polled public data source, SAJHA's own events, a proxied server's changing resource) as
 governed MCP tools, how an AI agent consumes them, how they are configured and switched off,
 and the console pages that manage them. The terms are in the [Glossary](../../GLOSSARY.md):

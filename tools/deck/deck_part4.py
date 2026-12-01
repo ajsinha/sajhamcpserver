@@ -40,7 +40,8 @@ TABLE_GROUPS = [
     ("Intelligence", ("llm_providers", "llm_models", "ai_conversations", "ai_conversation_turns")),
     ("Composition and workflows", ("composite_tools", "composite_tool_steps", "workflows", "workflow_runs",
                                    "workflow_run_steps")),
-    ("Protocol and shared state", ("a2a_tasks", "sajha_state", "sajha_state_events")),
+    ("Protocol and shared state", ("a2a_tasks", "sajha_state", "sajha_state_events",
+                                   "sajha_state_logs", "sajha_state_log_events")),
     ("Accounts and quality", ("connected_accounts", "quality_runs")),
 ]
 

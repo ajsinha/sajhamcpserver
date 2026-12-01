@@ -2,6 +2,88 @@
 
 Newest first. The current version is `app.version` in `config/application.yml`.
 
+## v8.22.0 (December 2026) — brokers and message formats, ActiveMQ, streams across SAJHA Net
+
+Wave 17 (streaming tools) is complete with this release. Parked by the owner for the future: the
+polled market feed, Pulsar and every other broker.
+
+### Added
+
+- **A broker abstraction for streams** (Roadmap L67; [Streaming Tools](docs/architecture/Streaming%20Tools.md)
+  §16): broker drivers registered with `register_broker`, each declaring its options and capabilities. The
+  declarations drive validation (an unknown option is refused with "did you mean"), the Data Connectors
+  connection form and the `broker-connection` lint rule. Authentication and TLS profiles are secret references.
+  Readers have one lifecycle, a reconnecting wrapper with backoff, and destination URIs (`kafka://orders`,
+  `activemq://queue/trades`). One generic broker source drives every kind. Kafka runs on it with no change in
+  behaviour.
+- **A decoder registry** (Roadmap L66): `register_decoder`, decoder chains per connection and topic, and named
+  chains under `streams.decoders.chains`; the default chain decodes as before. JSON is hardened (charset from the
+  content type; size, depth and time caps; integers beyond 2^53 kept as text; JSON Lines per topic).
+  **Protobuf** is decoded without `protoc`, through the Confluent Schema Registry (message indexes, references,
+  well-known imports, classes built at run time and cached by schema id) and with a fixed descriptor set (`.desc`
+  plus a message type), for values and keys, in the standard JSON mapping. An event not decoded as plain JSON or
+  text says how (`_decoded_by`); a decode failure becomes a stub with the reason, is counted in
+  `sajha_stream_decode_failures_total`, shown in `describe_topic` and on the Topics page, and raises the
+  `streams.decode_failures:<topic>` notice.
+- **Kafka completed** (Roadmap L65): headers on every event (maskable), keys through their own decoder chain,
+  tombstones that remove their key from the state view, a `read_committed` option, a start at a time
+  (`time:T`), lag per partition in `describe_topic` and on the Topics page, and authentication profiles
+  (`tls`, `mtls`, `sasl_plain`, `sasl_scram_256`, `sasl_scram_512`, `oauthbearer`, `msk_iam`).
+- **ActiveMQ Classic and Artemis**, the `activemq` broker kind (Roadmap L65; `streams.sources.activemq.enabled`,
+  off by default). Topics are read through a non-durable subscription SAJHA owns, from now; retroactive
+  consumers are opt-in per topic (Classic). Queues are browsed, never consumed (Classic with a STOMP browse
+  subscription, Artemis with an AMQP 1.0 receiver in copy mode); a queue stream is peek only and emits only
+  messages it has not seen. JMS selectors come from configuration only, are checked against a small grammar and
+  run at the broker. Typed destinations (`topic/<name>`, `queue/<name>`) are matched against the allowlist.
+  Listing with depth and counts uses Jolokia (Classic) or the Artemis management API when a connection names
+  them. TextMessage and BytesMessage go through the decoder chain; an ObjectMessage is never deserialized.
+  TLS verifies the certificate and the host name. Verified against ActiveMQ Classic 6.1.7 and Artemis 2.42.0.
+  Optional packages: `stomp.py` and `python-qpid-proton`.
+- **The connector change feed**, the `change_feed` source kind (`streams.sources.change_feed.enabled`): a table or
+  read-only query of a Data Connectors SQL connection becomes a stream of new and changed rows, polled by a
+  high-water-mark column with keyset paging, through the connection's allowlist, statement guard, caps, masking
+  and audit, and resumed by a new lease holder. Deleted rows are not seen. The Stream creator offers it, with a
+  table picker (`GET /api/studio/stream/tables`).
+- **Streams on the `database` state backend** (Roadmap L62): the stream event log in two tables,
+  `sajha_state_logs` and `sajha_state_log_events`. Appends serialise on a per-topic counter row; a bounded janitor
+  trims by age and deletes expired logs; waiting reads on other workers wake up one
+  `state.database.poll_interval_ms` late. Measured numbers are in
+  [Scaling and State](docs/architecture/Scaling%20and%20State.md) §9.
+- **Streaming tools across SAJHA Net** (Roadmap L63; off by default: `sajhanet.streams.serve` on the host,
+  `sajhanet.streams.consume` on the home). A streaming tool is offered only by an export rule that names it with
+  `streams: true`, never a wildcard, and only to peers listing the new `streams` feature flag. The home's handle
+  is pinned to one host, and the host's cursor is wrapped in the home's signed envelope, so a forged cursor is
+  refused without a hop. Both ends govern every read; raw events need `raw_events: true` on the rule; classified
+  streams are refused unless the rule opts into `redact` or `digest_only`; the test admin key is refused. Watches
+  are armed at the host and followed by the home. Audit is linked on both sides. New refusal reasons
+  `stream_unknown`, `stream_closed`, `stream_misaddressed`
+  ([SAJHA Net Protocol](docs/protocol/SAJHA%20Net%20Protocol.md) §15.11). Tutorial 40 step 7.
+- **A `streams` planner for Ask SAJHA** (`config/planners/streams.yaml`): reads a stream in the cheapest mode,
+  never arms a watch while answering, and asks the caller to confirm before arming one. Its eval set
+  (`config/evals/streams.yaml`) runs offline on the mock model.
+- **A2A:** push retries are kept in the state store, and one worker claims each under a lease, so a retry
+  survives the worker that queued it (`a2a.push.durable_retries`, on; `queue_max`, `queue_ttl_seconds`,
+  `sweep_seconds`). `a2a.watches.fire_mode: each` keeps a watch's task working and streams and pushes every fire
+  as an artifact until the watch's last fire, expiry or a cancel; the default, `first`, is unchanged.
+- The broker test bench (`tests/broker_bench.py`) checks that every broker is unchanged after reading (offsets and
+  consumer groups on Kafka; queue depth, consumers and durable subscriptions on ActiveMQ). Tutorial 55 gains a
+  Protobuf topic step and an ActiveMQ step.
+
+### Changed
+
+- `streams.backend_unsupported` now means that the state store has no usable event log (on `database`, the log
+  tables are missing); `streams.cursor_secret_missing` covers both shared backends.
+- A broker connection with an option its driver does not declare is refused when saved, and a selector on a
+  broker kind without server-side filtering (Kafka) is refused.
+
+### Upgrading
+
+- **PostgreSQL:** apply the two new tables and their indexes before starting 8.22.0
+  (`python -m sajha.db upgrade-sql`; also in the database `state.database.url` names, if it is another;
+  [Database Setup](docs/getting-started/Database%20Setup.md)). SQLite creates them itself. Without them only
+  streaming stays off, with a notice naming the tables (under `db.schema_check: strict` the server does not start).
+- Kafka connection records with stray options must have them removed.
+
 ## v8.21.0 (November 2026) — A2A push and streaming, the Stream creator
 
 ### Added
